@@ -1,0 +1,45 @@
+# Elenv beta3 python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# node
+node_modules/
+
+# shy env files
+.env
+.env.*
+!.env.example
+
+# inputs
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.wmv
+*.flv
+*.m4v
+sample-data/
+samples/
+videos/
+
+# weights
+*.pt
+*.onnx
+
+# outputs
+dist/
+build/
+*.tsbuildinfo
+
+# IDE trash
+.vscode/
+.idea/
+*.suo
+*.swp
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
