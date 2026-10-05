@@ -1,6 +1,12 @@
 # AI Based Real Time Object Detection and Tracking System
 
 
+## Prerequisites
+
+- `Git`, `Python 3.13` (from python.org, with launcher), `Node.js >= 20` (required for Playwright + Vite 8), `Docker Desktop` (DevOps + anyone running the full stack).
+- NVIDIA GPU is optional. CPU works for dev; GPU only speeds up the CV worker.
+- Windows PowerShell is the primary shell below. macOS/Linux notes are inline.
+
 ## Local Development Setup
 
 ### 1. Clone the Repository
@@ -14,13 +20,14 @@ cd project-d
 
 ### 2. Install Dependencies
 
-You only need the parts for your own track (see the table), but installing all of them is fine.
+You only need the parts for your own track, but installing all of them is fine.
 
-AI (detection and tracking): CV environment + PyTorch step
-Analytics:  CV environment 
+AI (detection and tracking): CV environment + PyTorch step below
+Analytics: CV environment
 Backend - Database - Security/QA: Backend environment
 Frontend: Frontend
 DevOps: Everything + Docker Desktop
+E2E / QA: `tests/` (Playwright, browsers later) |
 
 #### CV environment (`cv_worker/`)
 
@@ -91,11 +98,47 @@ PyTorch is **not** in `requirements.txt` yet, because the CUDA version must be i
 Never install `ultralytics` first. It can pull in a CPU-only PyTorch that you then have to remove.
 (Once the exact versions are added to `cv_worker/requirements.txt`, this section will be simplified.)
 
-### 3. Start the Development Servers
+### 3. Environment Variables (do this before running anything)
 
-- **Frontend:** `cd frontend`, then `npm run dev`. *(Not available yet. It will work once the frontend app is created.)*
+`.env` files are never committed (see `.gitignore`). There is no `.env.example` yet, so create your own locally when your track needs it:
+
+```powershell
+# backend/.env (Backend / Database tracks)
+# DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/app
+# REDIS_URL=redis://localhost:6379/0
+# JWT_SECRET=change-me-locally
+
+# cv_worker/.env (AI / Analytics tracks, when needed)
+# REDIS_URL=redis://localhost:6379/0
+# MODEL_PATH=./weights/yolo.pt
+```
+
+> Do not commit these files. Run `git status` before every commit and make sure no `.env` shows up.
+
+### 4. Start the Development Servers
+
+- **Frontend:** `cd frontend`, then `npm run dev`.
 - **Backend:** *(Not available yet. This section will be filled in once the backend entry point exists.)*
-- **Whole system with Docker Compose:** *(Not available yet. It will be added by the DevOps track.)*
+- **Whole system with Docker Compose:** *(Not available yet. It will be added by the DevOps track as `deploy/compose.yaml`.)*
+
+### 5. Verify Your Setup (what you can check today)
+
+Even with no app code yet, you can confirm your tools work (all verified installed):
+
+```powershell
+py --version        # expect Python 3.13.x
+node --version      # expect >= 20
+# backend (from backend/ with .venv active):
+ruff check .; pytest -q
+# (pytest-asyncio + pytest-cov are installed, so async tests and coverage work too)
+# frontend (from frontend/):
+npx tsc --noEmit
+# (zod + socket.io-client are installed for validation + live events)
+# e2e (from tests/, after browsers are added):
+npx playwright test --list
+```
+
+If any of these say `not recognized` or `no such file`, see Troubleshooting below.
 
 ---
 
@@ -112,7 +155,10 @@ Never install `ultralytics` first. It can pull in a CPU-only PyTorch that you th
 | `deploy/`, CI workflows | Docker, Compose, CI | Azzam |
 | `tests/` | End-to-end tests, security checks | Mohammed Samir |
 
-Because there are two Adels and two Mohammeds, use full names or surnames in chat and in Git.
+
+> `contracts/` is empty today (only a `.gitkeep`). The first contract to add is the CV event schema (what `cv_worker` publishes to Redis) plus the backend OpenAPI. Until then, no track should invent field names — propose them in a PR and get producer + consumer approval.
+
+> Every other empty folder only contains a `.gitkeep` placeholder. That file just keeps the empty folder in Git. Delete it when you add real files.
 
 ---
 
@@ -201,4 +247,11 @@ If you are not sure which version is right, ask the person who changed the other
 - **Wrong Python version in the `.venv`:** delete the `.venv` folder and recreate it with `py -3.13 -m venv .venv`.
 - **`pip install` fails with a version error:** you are probably on Python 3.14. Use 3.13.
 - **Packages installed globally by mistake:** you forgot to activate the environment. Check that `(.venv)` is in your prompt.
+- **`npm run dev` shows missing `index.html`:** that is expected — the `dev` script runs `vite`, the app entry is not scaffolded yet. Wait for the Frontend track PR, do not edit `package.json` by hand.
 - **Anything else:** ask in the group chat and include the full error message.
+
+---
+
+## License
+
+No `LICENSE` file yet. Until one is added, all rights are reserved to the repo owner — do not reuse code outside this project.
