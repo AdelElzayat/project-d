@@ -27,7 +27,7 @@ Analytics: CV environment
 Backend - Database - Security/QA: Backend environment
 Frontend: Frontend
 DevOps: Everything + Docker Desktop
-E2E / QA: `tests/` (Playwright, browsers later) |
+Security/QA: `tests/` (Playwright, browsers later)
 
 #### CV environment (`cv_worker/`)
 
