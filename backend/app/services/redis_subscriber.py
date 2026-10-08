@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any
+
+from redis.asyncio import Redis
+
+DEFAULT_REDIS_CHANNEL = "camera:stream"
+
+
+class RedisSubscriber:
+    def __init__(self, redis_url: str | None = None, channel: str = DEFAULT_REDIS_CHANNEL) -> None:
+        self._redis_url = redis_url or ""
+        self._channel = channel
+        self._redis: Redis | None = None
+        self._pubsub: Any = None
+        self._running = False
+        self._task: asyncio.Task[None] | None = None
+        self.queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+
+    async def start(self) -> None:
+        if not self._redis_url:
+            return
+        self._redis = Redis.from_url(self._redis_url, encoding="utf-8", decode_responses=True)
+        self._pubsub = self._redis.pubsub()
+        await self._pubsub.subscribe(self._channel)
+        self._running = True
+        self._task = asyncio.create_task(self._listen())
+
+    async def stop(self) -> None:
+        self._running = False
+        if self._task is not None:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+        if self._pubsub is not None:
+            try:
+                await self._pubsub.unsubscribe(self._channel)
+            except Exception:
+                pass
+            try:
+                await self._pubsub.close()
+            except Exception:
+                pass
+
+    async def _listen(self) -> None:
+        try:
+            async for message in self._pubsub.listen():
+                if not self._running:
+                    break
+                if message["type"] == "message":
+                    try:
+                        self.queue.put_nowait(json.loads(message["data"]))
+                    except (TypeError, ValueError):
+                        self.queue.put_nowait({"raw": message["data"]})
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass
+        finally:
+            self._running = False
