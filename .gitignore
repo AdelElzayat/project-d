@@ -33,6 +33,7 @@ videos/
 dist/
 build/
 *.tsbuildinfo
+outputs/
 
 # IDE trash
 .vscode/
@@ -43,3 +44,32 @@ build/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Benchmark
+cv_worker/docs/week1_benchmark.json
+cv_worker/docs/*.json

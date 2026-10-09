@@ -4,7 +4,7 @@ from ultralytics import YOLO
 
 def main():
     # Find project-d using this Python file's location.
-    project_root = Path(__file__).resolve().parent.parent
+    project_root = Path(__file__).resolve().parent
 
     # Locate our input video.
     video_path = project_root / "videos" / "sample.mp4"

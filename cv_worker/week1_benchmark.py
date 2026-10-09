@@ -10,7 +10,7 @@ from ultralytics import YOLO
 
 
 def main():
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parent
     video_path = root / "videos" / "sample.mp4"
 
     if not video_path.is_file():
