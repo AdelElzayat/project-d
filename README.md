@@ -79,24 +79,61 @@ Do **not** download the Playwright browsers yet. That happens later on.
 - To leave an environment, type `deactivate`.
 - In VS Code, select the interpreter with `Ctrl+Shift+P`, then `Python: Select Interpreter`, then pick the `.venv` of the folder you are working in.
 
-#### PyTorch + Ultralytics (AI track, and anyone running the CV worker)
+#### PyTorch + Ultralytics (AI track and CV worker)
 
-PyTorch is **not** in `requirements.txt` yet, because the CUDA version must be installed in the right order. Do it in this order:
+PyTorch and Ultralytics are included in `cv_worker\requirements.txt` (CUDA versions). Activate the CV environment and install:
 
-1. Activate the CV environment (`cv_worker\.venv`).
-2. Go to https://pytorch.org/get-started/locally/ and choose: Stable, Windows, Pip, Python, and the current CUDA version (choose CPU if your PC has no NVIDIA GPU). Copy the command it gives you and run it. It is a large download (several GB), so use a stable connection and run it in your own PowerShell.
-3. Check it:
 ```powershell
-   python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
-```
-   `True` means your NVIDIA GPU is working. `False` is fine if you chose CPU. If you have an NVIDIA laptop and get `False`, check that it is plugged in and the GPU is not switched off in power-saving mode.
-4. **Only now** install Ultralytics:
-```powershell
-   pip install ultralytics
+cd cv_worker
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 ```
 
-Never install `ultralytics` first. It can pull in a CPU-only PyTorch that you then have to remove.
-(Once the exact versions are added to `cv_worker/requirements.txt`, this section will be simplified.)
+> **Note:** The first time you run the demo or benchmark, Ultralytics downloads `yolov8n.pt` automatically. The model weights are gitignored (`*.pt`), so they will not be committed.
+
+### 2.1 CV Worker Demo (Running YOLO on a Sample Video)
+
+Run the pretrained YOLO model on a sample video:
+
+```powershell
+cd cv_worker
+.\.venv\Scripts\Activate.ps1
+python week1_demo.py
+```
+
+Expected output:
+```
+Finished processing 647 frames.
+```
+
+Output video is saved to: `outputs/week1/demo/sample.avi`
+
+> **Note:** If prompted, provide a sample video at `videos/sample.mp4`. The demo automatically downloads `yolov8n.pt` if missing.
+
+### 2.2 CV Worker Benchmark (Record FPS)
+
+Measure the model FPS and record the results:
+
+```powershell
+cd cv_worker
+.\.venv\Scripts\Activate.ps1
+python week1_benchmark.py
+```
+
+Expected output (example):
+```json
+{
+  "model": "yolov8n.pt",
+  "gpu": "GPU Model",
+  "cuda_build": "12.8",
+  "python_version": "3.13.15",
+  "model_call_fps": n,
+  "read_plus_predict_fps": n,
+  "average_model_call_ms": n
+}
+```
+
+Report is saved to: `docs/week1_benchmark.json`
 
 ### 3. Environment Variables (do this before running anything)
 
