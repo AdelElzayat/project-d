@@ -177,6 +177,31 @@ npx playwright test --list
 
 If any of these say `not recognized` or `no such file`, see Troubleshooting below.
 
+### 6. Team README Checkpoint (all tracks)
+
+Every member must follow this README on their own Windows/PowerShell PC and confirm that
+setup works before they start their next task.
+
+```powershell
+# From the repo root:
+py --version        # expect Python 3.13.x
+node --version      # expect >= 20
+
+# From backend/ (with .venv active):
+ruff check .; pytest -q
+
+# From frontend/:
+npx tsc --noEmit
+```
+
+**Confirmation checklist:**
+- [ ] I followed the README's PowerShell setup steps for my track.
+- [ ] `(.venv)` appears at the start of my prompt before `pip install`.
+- [ ] All `Verify Your Setup` commands passed above.
+- [ ] I am on a feature branch, not `main`.
+- [ ] `git status` shows no `.env`, `.venv/`, `node_modules/`, videos, or `*.pt`.
+
+
 ---
 
 ## Project Structure and Owners
