@@ -98,6 +98,11 @@ erDiagram
     ZONE ||--o{ EVENT : generates
     CAMERA ||--o{ ALERT : triggers
 
+    SESSION ||--o{ EVENT : aggregates
+    EVENT ||--o{ AGGREGATE : feeds
+```
+
+
 ## Entities
 
 ### User
