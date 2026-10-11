@@ -2,7 +2,12 @@
 
 import argparse
 import json
+import sys
 from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parent.parent
+if _ROOT not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 
 from cvcore.detection.yolo import YOLODetector
 from cvcore.video_reader import VideoFileReader
