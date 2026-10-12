@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     environment: Literal["development", "staging", "production"] = "development"
     database_url: str | None = None
     redis_url: str | None = None
+    credential_key: str | None = None
 
 
 @lru_cache
