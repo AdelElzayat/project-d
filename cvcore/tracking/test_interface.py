@@ -1,4 +1,3 @@
-from cvcore.tracking.interface import Tracker
 from contracts.tracking import FrameResult
 
 

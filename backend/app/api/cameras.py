@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -7,9 +9,11 @@ from app.db.session import get_db
 
 router = APIRouter()
 
+SessionDep = Annotated[Session, Depends(get_db)]
+
 
 @router.get("/cameras")
-def list_cameras(db: Session = Depends(get_db)):
+def list_cameras(db: SessionDep):
     cameras = db.scalars(select(Camera)).all()
     return {
         "cameras": [

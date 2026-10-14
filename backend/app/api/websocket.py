@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
 
 from app.schemas.ws_messages import ClientAction, ClientMessage, ServerMessage
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -16,7 +20,8 @@ def _handle_client_message(
 ) -> None:
     try:
         client_message = ClientMessage.model_validate(payload)
-    except Exception:
+    except ValidationError:
+        logger.debug("ignoring invalid client message: %r", payload)
         return
     if client_message.action == ClientAction.SUBSCRIBE:
         _clients[websocket].update(client_message.camera_ids)
@@ -39,21 +44,25 @@ async def websocket_gateway(websocket: WebSocket) -> None:
                     timeout=0.25,
                     return_when=asyncio.FIRST_COMPLETED,
                 )
-            except (asyncio.CancelledError, BaseException):
+            except BaseException:
                 task_queue.cancel()
                 task_client.cancel()
                 raise
             for task in done:
-                try:
-                    payload = task.result()
-                except Exception:
+                if task.cancelled():
                     continue
+                exc = task.exception()
+                if exc is not None:
+                    logger.debug("websocket task failed: %r", exc)
+                    continue
+                payload = task.result()
                 if isinstance(payload, dict):
                     _handle_client_message(websocket, payload)
                 else:
                     try:
                         message = ServerMessage.model_validate(payload)
-                    except Exception:
+                    except ValidationError:
+                        logger.debug("ignoring invalid server message: %r", payload)
                         continue
                     if not _clients[websocket] or message.camera_id in _clients[websocket]:
                         await websocket.send_text(message.model_dump_json())

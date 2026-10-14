@@ -1,8 +1,7 @@
 from alembic import context
-from sqlalchemy import create_engine
-
 from app.config import get_settings
 from app.db.base import Base
+from sqlalchemy import create_engine
 
 __import__("app.db.models")
 

@@ -1,7 +1,6 @@
+from argon2 import PasswordHasher
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-
-from argon2 import PasswordHasher
 
 from app.db.models.camera import Camera
 from app.db.models.role import Role
