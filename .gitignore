@@ -73,3 +73,6 @@ dist-ssr
 # Benchmark
 cv_worker/docs/week1_benchmark.json
 cv_worker/docs/*.json
+# build artifacts (pip editable installs)
+*.egg-info/
+*.egg-info

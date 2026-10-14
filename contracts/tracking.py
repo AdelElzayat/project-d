@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Track(BaseModel):
@@ -6,10 +6,12 @@ class Track(BaseModel):
     class_id: int
     confidence: float
     bbox: tuple[float, float, float, float]
+    camera_id: str = Field(default="")
 
 
 class FrameResult(BaseModel):
     frame_id: int
     timestamp: float
     tracks: list[Track]
+    camera_id: str = Field(default="")
     

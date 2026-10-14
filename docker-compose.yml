@@ -4,7 +4,7 @@ services:
     container_name: postgres
     restart: unless-stopped
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -19,7 +19,7 @@ services:
     container_name: redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     networks:
       - app-network
 
@@ -34,10 +34,10 @@ services:
     container_name: frontend
     restart: unless-stopped
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     environment:
       - NODE_ENV=development
-      - VITE_API_BASE_URL=http://localhost
+      - VITE_API_BASE_URL=http://localhost:8000
     volumes:
       - ./frontend:/app
       - /app/node_modules
@@ -47,11 +47,12 @@ services:
 
   backend:
     build:
-      context: ./backend
+      context: .
+      dockerfile: ./backend/Dockerfile
     container_name: backend
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       - POSTGRES_HOST=${POSTGRES_HOST}
       - POSTGRES_PORT=${POSTGRES_PORT}
@@ -60,8 +61,10 @@ services:
       - POSTGRES_DB=${POSTGRES_DB}
       - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}
       - REDIS_URL=${REDIS_URL}
+      - CREDENTIAL_KEY=${CREDENTIAL_KEY}
     volumes:
-      - ./backend:/app
+      - ./backend:/app/backend
+      - ./contracts:/app/contracts
     depends_on:
       - postgres
       - redis
@@ -71,21 +74,23 @@ services:
 
   cvcore:
     build:
-      context: ./cvcore
+      context: .
+      dockerfile: ./cvcore/Dockerfile
     container_name: cvcore
     restart: unless-stopped
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     environment:
       - REDIS_URL=${REDIS_URL}
       - MODEL_PATH=${MODEL_PATH:-weights/yolov8n.pt}
     volumes:
-      - ./cvcore:/app
+      - ./cvcore:/app/cvcore
+      - ./contracts:/app/contracts
     depends_on:
       - redis
     networks:
       - app-network
-    command: uvicorn main:app --host 0.0.0.0 --port 8001 --reload
+    command: tail -f /dev/null
 
 networks:
   app-network:

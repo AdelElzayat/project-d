@@ -1,5 +1,8 @@
+from collections.abc import Sequence
+
 import numpy as np
 
+from contracts.detection import Detection
 from contracts.tracking import FrameResult, Track
 
 try:
@@ -224,29 +227,22 @@ class _STrack:
         self.active = True
 
 
-def _parse_detections(detections: list[dict]) -> list[tuple[np.ndarray, float, int]]:
+def _parse_detections(
+    detections: Sequence[Detection] | Sequence[dict],
+) -> list[tuple[np.ndarray, float, int]]:
     parsed: list[tuple[np.ndarray, float, int]] = []
     for item in detections:
         bbox = None
         score = None
         class_id = 0
-        if isinstance(item, dict):
-            for key in ("bbox", "xyxy", "tlbr", "box"):
-                if key in item and item[key] is not None:
-                    bbox = item[key]
-                    break
-            for key in ("confidence", "score", "conf"):
-                if key in item and item[key] is not None:
-                    score = item[key]
-                    break
-            for key in ("class_id", "cls", "label", "category", "class"):
-                if key in item and item[key] is not None:
-                    class_id = item[key]
-                    break
-        else:
-            bbox = getattr(item, "bbox", None)
-            score = getattr(item, "confidence", getattr(item, "score", None))
-            class_id = getattr(item, "class_id", getattr(item, "cls", 0))
+        if isinstance(item, Detection):
+            bbox = item.bbox
+            score = item.confidence
+            class_id = item.class_id
+        elif isinstance(item, dict):
+            bbox = item.get("bbox")
+            score = item.get("confidence")
+            class_id = item.get("class_id", 0)
         if bbox is None or score is None:
             continue
         try:
@@ -321,7 +317,9 @@ class ByteTracker:
         cost = 1.0 - iou
         return _assign(cost, 1.0 - float(iou_thresh))
 
-    def update(self, detections: list[dict]) -> FrameResult:
+    def update(
+        self, detections: Sequence[Detection] | Sequence[dict], camera_id: str = ""
+    ) -> FrameResult:
         self._frame_id += 1
         parsed = _parse_detections(detections)
         high = [entry for entry in parsed if entry[1] >= self.track_thresh]
@@ -375,6 +373,7 @@ class ByteTracker:
                     float(track.tlbr[2]),
                     float(track.tlbr[3]),
                 ),
+                camera_id=camera_id,
             )
             for track in sorted(confirmed, key=lambda item: item.track_id)
         ]
@@ -382,6 +381,7 @@ class ByteTracker:
             frame_id=self._frame_id,
             timestamp=self._frame_id / self.frame_rate,
             tracks=tracks,
+            camera_id=camera_id,
         )
 
     def reset(self) -> None:

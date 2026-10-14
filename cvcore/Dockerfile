@@ -18,13 +18,15 @@ RUN apt-get update && \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies (layer caching)
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY ./cvcore/requirements.txt ./cvcore/requirements.txt
+COPY ./contracts ./contracts
+RUN pip install --no-cache-dir -r cvcore/requirements.txt
 
 # Copy application code
-COPY . .
+COPY ./cvcore ./cvcore
+COPY ./contracts ./contracts
 
 EXPOSE 8001
 
 # Run the streaming FastAPI server
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8001"]
+CMD ["tail", "-f", "/dev/null"]

@@ -1,6 +1,8 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from argon2 import PasswordHasher
+
 from app.db.models.camera import Camera
 from app.db.models.role import Role
 from app.db.models.user import User
@@ -27,7 +29,7 @@ def seed() -> None:
             admin = User(
                 username="admin",
                 email="admin@example.com",
-                password_hash="change-me",
+                password_hash=PasswordHasher().hash("change-me"),
                 role="admin",
             )
             session.add(admin)

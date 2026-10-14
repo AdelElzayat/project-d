@@ -105,7 +105,7 @@ def main() -> None:
                     {"bbox": d.bbox, "confidence": d.confidence, "class_id": d.class_id}
                     for d in detections
                 ]
-                result = tracker.update(payload)
+                result = tracker.update(payload, camera_id=args.camera_id)
                 for track in result.tracks:
                     unique_ids.add(track.track_id)
                 frame = draw_tracks(frame, result.tracks)

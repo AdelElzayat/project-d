@@ -6,6 +6,28 @@ export interface LiveTrack {
   status: string;
 }
 
+export interface LiveCounts {
+  persons: number;
+  vehicles: number;
+  tracks: number;
+  events: number;
+}
+
+export type ServerMessageType =
+  | "tracks"
+  | "counts"
+  | "event"
+  | "alert"
+  | "camera_status"
+  | "heartbeat";
+
+export interface ServerMessage {
+  type: ServerMessageType;
+  camera_id: string;
+  timestamp: string;
+  payload: Record<string, unknown>;
+}
+
 export interface LiveData {
   type: string;
 
@@ -21,7 +43,7 @@ export interface LiveData {
 
 export function connectWebSocket(
   url: string,
-  onMessage: (data: LiveData) => void,
+  onMessage: (data: ServerMessage) => void,
   onOpen?: () => void,
   onClose?: () => void,
   onError?: () => void,
@@ -36,7 +58,7 @@ export function connectWebSocket(
 
   socket.onmessage = (event) => {
     try {
-      const data: LiveData = JSON.parse(event.data);
+      const data = JSON.parse(event.data) as ServerMessage;
 
       onMessage(data);
     } catch (error) {

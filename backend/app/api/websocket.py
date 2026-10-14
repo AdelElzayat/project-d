@@ -62,3 +62,5 @@ async def websocket_gateway(websocket: WebSocket) -> None:
                 await asyncio.gather(task, return_exceptions=True)
     except WebSocketDisconnect:
         _clients.pop(websocket, None)
+    finally:
+        _clients.pop(websocket, None)
