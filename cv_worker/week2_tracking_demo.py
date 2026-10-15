@@ -14,16 +14,16 @@ import cv2
 
 from cvcore.detection.yolo import YOLODetector
 from cvcore.tracking.bytetrack import ByteTracker
+from cvcore.tracking.trajectory import TrajectoryHistory
 from cvcore.video_reader import VideoFileReader
 
 
-def draw_tracks(frame, tracks):
+def draw_tracks(frame, tracks, trajectories):
     for track in tracks:
-        x1 = int(track.bbox[0])
-        y1 = int(track.bbox[1])
-        x2 = int(track.bbox[2])
-        y2 = int(track.bbox[3])
+        x1, y1, x2, y2 = map(int, track.bbox)
+
         cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
+
         cv2.putText(
             frame,
             f"ID {track.track_id}",
@@ -34,6 +34,20 @@ def draw_tracks(frame, tracks):
             2,
             cv2.LINE_AA,
         )
+
+        points = trajectories.history(track.track_id)
+        points = [(int(x), int(y)) for x, y in points]
+
+        for index in range(1, len(points)):
+            cv2.line(
+                frame,
+                points[index - 1],
+                points[index],
+                (255, 0, 255),
+                3,
+                cv2.LINE_AA,
+            )
+
     return frame
 
 
@@ -91,6 +105,7 @@ def main() -> None:
         match_thresh=args.match_thresh,
         max_time_lost=args.max_time_lost,
     )
+    trajectories = TrajectoryHistory(max_length=50)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     writer = None
     fps = 10.0
@@ -108,7 +123,8 @@ def main() -> None:
                 result = tracker.update(payload, camera_id=args.camera_id)
                 for track in result.tracks:
                     unique_ids.add(track.track_id)
-                frame = draw_tracks(frame, result.tracks)
+                trajectories.add_tracks(result.tracks)
+                frame = draw_tracks(frame, result.tracks, trajectories)
                 if writer is None:
                     height, width = frame.shape[:2]
                     writer = cv2.VideoWriter(
@@ -135,7 +151,7 @@ def main() -> None:
     expected_pass_frames = expected_pass_seconds * fps
     calibration = {
         "clip": args.output.relative_to(root).as_posix(),
-        "source": args.source.relative_to(root).as_posix(),
+        "source": str(args.source.resolve()),
         "model": Path(args.model).name,
         "camera_id": args.camera_id,
         "device": args.device,

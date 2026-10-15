@@ -65,3 +65,116 @@ def test_reset_clears_state():
     )
     assert result.frame_id == 1
     assert [track.track_id for track in result.tracks] == [1]
+
+    
+def test_lost_track_recovered_after_missing_frame():
+    tracker = ByteTracker(track_thresh=0.5, max_time_lost=5)
+
+    first = tracker.update(
+        [{"bbox": (10.0, 10.0, 50.0, 50.0), "confidence": 0.9, "class_id": 0}]
+    )
+    track_id = first.tracks[0].track_id
+
+    missing = tracker.update([])
+
+    recovered = tracker.update(
+        [{"bbox": (10.0, 10.0, 50.0, 50.0), "confidence": 0.9, "class_id": 0}]
+    )
+
+    assert missing.tracks == []
+    assert len(recovered.tracks) == 1
+    assert recovered.tracks[0].track_id == track_id
+
+
+def test_lost_track_is_removed_after_timeout():
+    tracker = ByteTracker(track_thresh=0.5, max_time_lost=2)
+
+    first = tracker.update(
+        [{"bbox": (10.0, 10.0, 50.0, 50.0), "confidence": 0.9, "class_id": 0}]
+    )
+    track_id = first.tracks[0].track_id
+
+    tracker.update([])
+    tracker.update([])
+    tracker.update([])
+
+    assert all(track.track_id != track_id for track in tracker._lost)
+    assert any(track.track_id == track_id for track in tracker._removed)
+
+
+def test_persistent_id_during_gradual_movement():
+    tracker = ByteTracker(
+        track_thresh=0.5,
+        match_thresh=0.3,
+        max_time_lost=40,
+        frame_rate=10.0,
+    )
+
+    track_ids = []
+
+    for x in range(10, 61, 5):
+        result = tracker.update(
+            [
+                {
+                    "bbox": (float(x), 10.0, float(x + 40), 50.0),
+                    "confidence": 0.9,
+                    "class_id": 0,
+                }
+            ]
+        )
+        assert len(result.tracks) == 1
+        track_ids.append(result.tracks[0].track_id)
+
+    assert len(set(track_ids)) == 1
+
+
+def test_persistent_id_during_fast_movement():
+    tracker = ByteTracker(
+        track_thresh=0.5,
+        match_thresh=0.3,
+        max_time_lost=40,
+        frame_rate=10.0,
+    )
+
+    track_ids = []
+
+    for x in (10, 20, 30, 40, 50, 60):
+        result = tracker.update(
+            [
+                {
+                    "bbox": (
+                        float(x),
+                        10.0,
+                        float(x + 40),
+                        50.0,
+                    ),
+                    "confidence": 0.9,
+                    "class_id": 0,
+                }
+            ]
+        )
+        assert len(result.tracks) == 1
+        track_ids.append(result.tracks[0].track_id)
+
+    assert len(set(track_ids)) == 1
+
+
+def test_persistent_id_when_detection_moves_beyond_overlap():
+    tracker = ByteTracker(
+        track_thresh=0.5,
+        match_thresh=0.3,
+        max_time_lost=40,
+        frame_rate=10.0,
+    )
+
+    first = tracker.update(
+        [{"bbox": (10.0, 10.0, 50.0, 50.0), "confidence": 0.9, "class_id": 0}]
+    )
+    track_id = first.tracks[0].track_id
+
+    second = tracker.update(
+        [{"bbox": (35.0, 10.0, 75.0, 50.0), "confidence": 0.9, "class_id": 0}]
+    )
+
+    assert len(second.tracks) == 1
+    assert second.tracks[0].track_id == track_id
