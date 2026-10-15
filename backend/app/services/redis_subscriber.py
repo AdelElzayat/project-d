@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any
 
 from redis.asyncio import Redis
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_REDIS_CHANNEL = "camera:stream"
 
@@ -40,11 +43,11 @@ class RedisSubscriber:
             try:
                 await self._pubsub.unsubscribe(self._channel)
             except Exception:
-                pass
+                logger.debug("failed to unsubscribe from %s", self._channel, exc_info=True)
             try:
                 await self._pubsub.close()
             except Exception:
-                pass
+                logger.debug("failed to close redis pubsub", exc_info=True)
 
     async def _listen(self) -> None:
         try:
@@ -59,6 +62,6 @@ class RedisSubscriber:
         except asyncio.CancelledError:
             raise
         except Exception:
-            pass
+            logger.warning("redis listener stopped unexpectedly", exc_info=True)
         finally:
             self._running = False

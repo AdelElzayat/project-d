@@ -1,11 +1,31 @@
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.models.camera import Camera
+from app.db.session import get_db
 
 router = APIRouter()
 
+SessionDep = Annotated[Session, Depends(get_db)]
+
 
 @router.get("/cameras")
-def list_cameras():
-    return {"cameras": []}
+def list_cameras(db: SessionDep):
+    cameras = db.scalars(select(Camera)).all()
+    return {
+        "cameras": [
+            {
+                "camera_id": camera.camera_id,
+                "name": camera.name,
+                "location": camera.location,
+                "status": camera.status,
+            }
+            for camera in cameras
+        ]
+    }
 
 
 @router.post("/cameras")

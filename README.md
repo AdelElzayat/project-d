@@ -137,18 +137,13 @@ Report is saved to: `docs/week1_benchmark.json`
 
 ### 3. Environment Variables (do this before running anything)
 
-`.env` files are never committed (see `.gitignore`). There is no `.env.example` yet, so create your own locally when your track needs it:
+Copy the committed example and edit locally:
 
 ```powershell
-# backend/.env (Backend / Database tracks)
-# DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/app
-# REDIS_URL=redis://localhost:6379/0
-# JWT_SECRET=change-me-locally
-
-# cv_worker/.env (AI / Analytics tracks, when needed)
-# REDIS_URL=redis://localhost:6379/0
-# MODEL_PATH=./weights/yolo.pt
+Copy-Item .env.example .env
 ```
+
+Root `.env.example` provides `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`, `REDIS_URL`, `DATABASE_URL`, `CREDENTIAL_KEY` and `VITE_API_BASE_URL`. Native Windows processes use `localhost` hosts; Docker Compose uses service names (`postgres`, `redis`).
 
 > Do not commit these files. Run `git status` before every commit and make sure no `.env` shows up.
 

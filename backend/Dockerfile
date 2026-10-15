@@ -14,11 +14,13 @@ RUN apt-get update && \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies first (layer caching)
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY ./backend/requirements.txt ./backend/requirements.txt
+COPY ./contracts ./contracts
+RUN pip install --no-cache-dir -r backend/requirements.txt
 
 # Copy application code
-COPY . .
+COPY ./backend ./backend
+COPY ./contracts ./contracts
 
 EXPOSE 8000
 

@@ -1,20 +1,7 @@
 # --- Core CV ---
-opencv-python-headless==4.10.0.84
-numpy>=2.0.0
-ultralytics>=8.2.0
-
-# --- API (for video streaming endpoint) ---
-fastapi>=0.115.0,<1.0.0
-uvicorn[standard]>=0.30.0,<1.0.0
-
-# --- Messaging ---
-redis==5.2.1
-
-# --- Config & Validation ---
-pydantic>=2.9.0,<3.0.0
-pydantic-settings>=2.5.0,<3.0.0
-python-dotenv>=1.0.0
-
-# --- Dev/Test ---
-pytest>=8.0.0
-ruff>=0.6.0
+opencv-python==5.0.0.93
+numpy==2.5.3
+pydantic==2.13.5
+redis==8.1.0
+shapely==2.2.0
+-e ../contracts
