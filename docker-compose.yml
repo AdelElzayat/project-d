@@ -108,7 +108,6 @@ services:
         condition: service_healthy
     networks:
       - app-network
-    command: uvicorn main:app --host 0.0.0.0 --port 8001 --reload
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
       interval: 15s
