@@ -297,11 +297,13 @@ class ByteTracker:
         self._next_id = 1
         self._tracked: list[_STrack] = []
         self._lost: list[_STrack] = []
+        self._removed: list[_STrack] = []   
 
     def _pool_boxes(self, pool: list[_STrack]) -> np.ndarray:
         if not pool:
             return np.zeros((0, 4), dtype=np.float64)
         return np.stack([track.tlbr for track in pool]).astype(np.float64)
+
 
     def _match(
         self,
@@ -311,11 +313,46 @@ class ByteTracker:
     ) -> tuple[list[tuple[int, int]], list[int], list[int]]:
         if not pool or not dets:
             return [], list(range(len(pool))), list(range(len(dets)))
+
         boxes = self._pool_boxes(pool)
         det_boxes = np.stack([entry[0] for entry in dets]).astype(np.float64)
         iou = _iou_matrix(boxes, det_boxes)
         cost = 1.0 - iou
-        return _assign(cost, 1.0 - float(iou_thresh))
+        cost_limit = 1.0 - float(iou_thresh)
+
+        for track_index, track in enumerate(pool):
+            tx1, ty1, tx2, ty2 = track.tlbr
+            tcx = (tx1 + tx2) / 2.0
+            tcy = (ty1 + ty2) / 2.0
+            th = max(ty2 - ty1, 1.0)
+
+            for det_index, detection in enumerate(dets):
+                if track.class_id != detection[2]:
+                    cost[track_index, det_index] = 1e6
+                    continue
+
+                if iou[track_index, det_index] >= iou_thresh:
+                    continue
+
+                dx1, dy1, dx2, dy2 = detection[0]
+                dcx = (dx1 + dx2) / 2.0
+                dcy = (dy1 + dy2) / 2.0
+                dh = max(dy2 - dy1, 1.0)
+
+                distance = float(np.hypot(dcx - tcx, dcy - tcy))
+                max_distance = 1.5 * max(th, dh)
+
+                if distance <= max_distance:
+                    normalized_distance = distance / max_distance
+                    cost[track_index, det_index] = (
+                        0.5 + 0.49 * normalized_distance
+                    )
+                else:
+                    cost[track_index, det_index] = 1e6
+
+        return _assign(cost, max(cost_limit, 0.99))
+
+
 
     def update(
         self, detections: Sequence[Detection] | Sequence[dict], camera_id: str = ""
@@ -326,15 +363,19 @@ class ByteTracker:
         low = [
             entry for entry in parsed if self.low_thresh <= entry[1] < self.track_thresh
         ]
+
         for track in self._tracked + self._lost:
             track.predict(self._kalman)
+
         active = [track for track in self._tracked if track.active]
         matches, unmatched_tracks, unmatched_high = self._match(
             active, high, self.match_thresh
         )
+
         for track_idx, det_idx in matches:
             box, score, label = high[det_idx]
             active[track_idx].correct(box, score, label, self._kalman)
+
         remaining_tracks = [active[i] for i in unmatched_tracks]
         if remaining_tracks and low:
             second_matches, second_unmatched, _ = self._match(
@@ -344,23 +385,51 @@ class ByteTracker:
                 box, score, label = low[det_idx]
                 remaining_tracks[track_idx].correct(box, score, label, self._kalman)
             remaining_tracks = [remaining_tracks[i] for i in second_unmatched]
+
         for track in remaining_tracks:
             track.active = False
-            if track not in self._lost:
+            if all(lost.track_id != track.track_id for lost in self._lost):
                 self._lost.append(track)
+
         self._tracked = [track for track in self._tracked if track.active]
-        for det_idx in sorted(unmatched_high):
-            box, score, label = high[det_idx]
+
+        
+        unmatched_high_detections = [high[i] for i in unmatched_high]
+
+        survivors = []
+        for track in self._lost:
+            if track.time_since_update <= self.max_time_lost:
+                survivors.append(track)
+            else:
+                self._removed.append(track)
+        self._lost = survivors
+
+        lost_matches, _, unmatched_lost_detections = self._match(
+            self._lost, unmatched_high_detections, self.match_thresh
+        )
+
+
+        recovered_ids = set()
+        for track_idx, det_idx in lost_matches:
+            track = self._lost[track_idx]
+            box, score, label = unmatched_high_detections[det_idx]
+            track.correct(box, score, label, self._kalman)
+            self._tracked.append(track)
+            recovered_ids.add(track.track_id)
+
+        self._lost = [
+            track for track in self._lost if track.track_id not in recovered_ids
+        ]
+
+        for det_idx in unmatched_lost_detections:
+            box, score, label = unmatched_high_detections[det_idx]
             track = _STrack(
                 box, score, label, self._next_id, self._frame_id, self._kalman
             )
             self._next_id += 1
             self._tracked.append(track)
-        survivors: list[_STrack] = []
-        for track in self._lost:
-            if track.time_since_update <= self.max_time_lost:
-                survivors.append(track)
-        self._lost = survivors
+
+
         confirmed = [track for track in self._tracked if track.hits >= self.min_hits]
         tracks = [
             Track(
@@ -384,8 +453,11 @@ class ByteTracker:
             camera_id=camera_id,
         )
 
+
+
     def reset(self) -> None:
         self._frame_id = 0
         self._next_id = 1
         self._tracked = []
         self._lost = []
+        self._removed = []

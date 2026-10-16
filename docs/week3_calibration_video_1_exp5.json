@@ -1,0 +1,21 @@
+{
+  "clip": "cv_worker/outputs/week3/tracked_video_1_exp5.avi",
+  "source": "E:\\Team Projects\\sample clips\\video 1.mp4",
+  "model": "yolov8n.pt",
+  "camera_id": "sample_camera",
+  "device": "cpu",
+  "confidence": 0.3,
+  "track_thresh": 0.5,
+  "low_thresh": 0.1,
+  "match_thresh": 0.5,
+  "max_time_lost": 40,
+  "classes": null,
+  "fps_assumed": 10.0,
+  "processed_frames": 150,
+  "unique_tracks": 17,
+  "processing_fps": 3.32,
+  "ground_distance_m": 10.0,
+  "known_speed_kph": 20.0,
+  "expected_pass_seconds": 1.8,
+  "expected_pass_frames": 18.0
+}
