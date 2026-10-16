@@ -251,6 +251,8 @@ def _parse_detections(
                 dtype=np.float64,
             )
             value = float(score)
+            if float(class_id) < 0:
+                continue
             label = int(class_id)
         except (TypeError, ValueError, IndexError, KeyError):
             continue
