@@ -13,6 +13,11 @@ services:
       - postgres_data:/var/lib/postgresql
     networks:
       - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   redis:
     image: redis:7-alpine
@@ -22,7 +27,11 @@ services:
       - "127.0.0.1:6379:6379"
     networks:
       - app-network
-
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
   frontend:
     build:
       context: ./frontend
@@ -66,11 +75,19 @@ services:
       - ./backend:/app/backend
       - ./contracts:/app/contracts
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - app-network
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+# alembic upgrade head is used to apply database migrations before starting the backend server since backend depends on the database schema being up to date. The command ensures that any pending migrations are applied before the FastAPI application starts serving requests.
+    command: bash -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
 
   cvcore:
     build:
@@ -87,9 +104,24 @@ services:
       - ./cvcore:/app/cvcore
       - ./contracts:/app/contracts
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
     networks:
       - app-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+    # إضافة دعم كارت الشاشة NVIDIA
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
     command: tail -f /dev/null
 
 networks:
