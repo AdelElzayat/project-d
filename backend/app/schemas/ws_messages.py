@@ -2,10 +2,9 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, field_validator
-
 from contracts.zone_events import Alert as ContractAlert
 from contracts.zone_events import Event as ContractEvent
+from pydantic import BaseModel, field_validator
 
 
 class ServerMessageType(str, Enum):
