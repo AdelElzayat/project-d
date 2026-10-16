@@ -3,10 +3,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.auth import router as auth_router
 from app.api.cameras import router as cameras_router
 from app.api.health import router as health_router
+from app.api.lines import router as lines_router
 from app.api.users import router as users_router
 from app.api.websocket import router as websocket_router
+from app.api.zones import router as zones_router
 from app.config import get_settings
 from app.services.redis_subscriber import RedisSubscriber
 
@@ -35,5 +38,8 @@ app.add_middleware(
 
 app.include_router(health_router)
 app.include_router(cameras_router)
+app.include_router(auth_router)
 app.include_router(users_router)
+app.include_router(zones_router)
+app.include_router(lines_router)
 app.include_router(websocket_router)

@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
@@ -41,6 +42,11 @@ def delete_camera(db: Session, camera_id: str) -> bool:
     camera = db.get(Camera, camera_id)
     if camera is None:
         return False
+    reference_image = camera.reference_image
     db.delete(camera)
     db.commit()
+    if reference_image:
+        path = Path(reference_image)
+        if path.exists():
+            path.unlink()
     return True

@@ -1,0 +1,186 @@
+from datetime import datetime, timedelta, timezone
+from typing import Annotated
+
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
+from jwt import PyJWTError, decode, encode
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.db.models.user import User
+from app.db.session import get_db
+
+router = APIRouter()
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+_password_hasher = PasswordHasher()
+
+SessionDep = Annotated[Session, Depends(get_db)]
+Token = Annotated[str, Depends(oauth2_scheme)]
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+
+
+class UserResponse(BaseModel):
+    user_id: str
+    username: str
+    email: str
+    role: str
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+def _create_token(subject: str, role: str, token_type: str, expires_delta: timedelta) -> str:
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": subject,
+        "role": role,
+        "type": token_type,
+        "iat": now,
+        "exp": now + expires_delta,
+    }
+    return encode(payload, settings.secret_key, algorithm=settings.algorithm)
+
+
+def _create_access_token(user_id: str, role: str) -> str:
+    settings = get_settings()
+    return _create_token(
+        user_id,
+        role,
+        "access",
+        timedelta(minutes=settings.access_token_expire_minutes),
+    )
+
+
+def _create_refresh_token(user_id: str, role: str) -> str:
+    settings = get_settings()
+    return _create_token(
+        user_id,
+        role,
+        "refresh",
+        timedelta(days=settings.refresh_token_expire_days),
+    )
+
+
+def _decode_token(token: str) -> dict:
+    settings = get_settings()
+    return decode(token, settings.secret_key, algorithms=[settings.algorithm])
+
+
+def get_current_user(db: SessionDep, token: Token) -> User:
+    try:
+        payload = _decode_token(token)
+    except PyJWTError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+    if payload.get("type") != "access":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token type",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    user_id = payload.get("sub")
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def require_role(*allowed_roles: str):
+    def role_guard(current_user: CurrentUser) -> User:
+        if current_user.role not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Insufficient role",
+            )
+        return current_user
+
+    return role_guard
+
+
+AdminOrOperator = Annotated[User, Depends(require_role("admin", "operator"))]
+
+
+@router.post("/auth/login", response_model=TokenResponse)
+def login(request: LoginRequest, db: SessionDep):
+    user = db.scalars(select(User).where(User.username == request.username)).first()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+        )
+    try:
+        _password_hasher.verify(user.password_hash, request.password)
+    except VerifyMismatchError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+        ) from exc
+    return {
+        "access_token": _create_access_token(user.user_id, user.role),
+        "refresh_token": _create_refresh_token(user.user_id, user.role),
+        "token_type": "bearer",
+    }
+
+
+@router.post("/auth/refresh", response_model=TokenResponse)
+def refresh(request: RefreshRequest):
+    try:
+        payload = _decode_token(request.refresh_token)
+    except PyJWTError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired refresh token",
+        ) from exc
+    if payload.get("type") != "refresh":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token type",
+        )
+    return {
+        "access_token": _create_access_token(payload["sub"], payload["role"]),
+        "refresh_token": request.refresh_token,
+        "token_type": "bearer",
+    }
+
+
+@router.get("/auth/me", response_model=UserResponse)
+def current_user(user: CurrentUser):
+    return {
+        "user_id": user.user_id,
+        "username": user.username,
+        "email": user.email,
+        "role": user.role,
+    }
