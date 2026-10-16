@@ -219,6 +219,60 @@ npx tsc --noEmit
 
 ---
 
+## Pre-Task Checklist
+
+Before starting any new task (feature, bug fix, or spike), every member must
+check off the items below. Nothing is "done" until these are complete.
+
+### Before You Start
+
+- [ ] **Cut a new branch from the latest `main`.** Never branch off an old
+      commit or another teammate's branch.
+  ```powershell
+  git checkout main
+  git pull origin main
+  git checkout -b feature/<track>-<short-task-name>
+  ```
+
+- [ ] **Confirm your local environment is green.** `.venv` is active, VS Code
+      interpreter points at the project `.venv`, and all tools from
+      Prerequisites are installed.
+
+- [ ] **Check for new dependencies, packages, or updates.** If
+      `requirements.txt` / `package.json` changed since you last ran install,
+      re-run the install command (`pip install -r requirements.txt` or
+      `npm install`) before starting. New libraries may have breaking changes
+      or require new config/environment variables.
+
+- [ ] **Know what you're touching.** Read the ticket/issue, skim the code path
+      you'll change, and note which track owns it (see Project Structure).
+
+- [ ] **Check for open PRs or announcements.** Signal in the team chat if
+      someone is already working on a related piece.
+
+### Before Your First Commit
+
+- [ ] **Run the relevant tests.** Backend: `ruff check .; pytest -q`.
+      Frontend: `npx tsc --noEmit`. E2E: `npx playwright test --list`.
+
+- [ ] **No secrets or large files.** `git status` shows only intended source
+      files. `.env`, `.venv/`, `node_modules/`, `*.pt`, and videos are gitignored.
+
+- [ ] **Commit message follows the convention.** `feat:`, `fix:`, `test:`, or
+      `chore:` with a clear description.
+
+### Before You Push / Merge
+
+- [ ] **PR description is complete.** What you did, how to test it, screenshot or
+      video if the UI changed.
+
+- [ ] **Automated checks are green.** CI / GitHub Actions must pass.
+
+- [ ] **Reviewer is assigned and approved.** Review pairs: AI with AI,
+      Backend with Database, Frontend with DevOps, Analytics with Security/QA.
+
+---
+
 ## Git Workflow
 
 ### Rules
