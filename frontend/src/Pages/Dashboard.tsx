@@ -94,7 +94,7 @@ export default function Dashboard() {
 
       <div className="camera-grid">
         {cameras.slice(0, 3).map((camera, index) => (
-          <div className="camera-card" key={camera.id}>
+          <div className="camera-card" key={camera.camera_id}>
             <div className={`camera-thumb thumb-${index + 1}`}>
               <span className="camera-live">
                 <i
@@ -119,7 +119,7 @@ export default function Dashboard() {
               </div>
 
               <Link
-                to={`/editor?camera=${camera.id}`}
+                to={`/editor?camera=${camera.camera_id}`}
                 className="icon-link"
                 aria-label={`Edit ${camera.name}`}
               >

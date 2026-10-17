@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+﻿import { useState, type FormEvent } from 'react';
 
 import {
   Camera as CameraIcon,
@@ -24,6 +24,8 @@ const emptyForm = {
 export default function Cameras() {
   const {
     cameras,
+    isLoading,
+    error,
     addCamera,
     updateCamera,
     deleteCamera,
@@ -36,8 +38,7 @@ export default function Cameras() {
   const [error, setError] = useState('');
 
   const filtered = cameras.filter((camera) =>
-    `${camera.name} ${camera.location} ${camera.source}`
-      .toLowerCase()
+    `${camera.name} ${camera.location} ${camera.stream_url}`.toLowerCase()
       .includes(query.toLowerCase()),
   );
 
@@ -53,7 +54,7 @@ export default function Cameras() {
 
     setForm({
       name: camera.name,
-      source: camera.source,
+      stream_url: camera.stream_url,
       location: camera.location,
       status: camera.status,
     });
@@ -62,7 +63,7 @@ export default function Cameras() {
     setShowForm(true);
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (!form.name.trim() || !form.source.trim()) {
@@ -71,27 +72,30 @@ export default function Cameras() {
     }
 
     if (editing) {
-      updateCamera({
+      await updateCamera({
         ...editing,
         ...form,
+        camera_id: editing.camera_id,
       });
     } else {
-      addCamera({
+      await addCamera({
         ...form,
-        id: crypto.randomUUID(),
+        camera_id: crypto.randomUUID(),
+        status: 'Online',
+        stream_url: form.source,
       });
     }
 
     setShowForm(false);
   }
 
-  function handleDelete(camera: Camera) {
+  async function handleDelete(camera: Camera) {
     const confirmed = window.confirm(
       `Delete "${camera.name}"?`,
     );
 
     if (confirmed) {
-      deleteCamera(camera.id);
+      await deleteCamera(camera.camera_id);
     }
   }
 
@@ -141,8 +145,8 @@ export default function Cameras() {
           </thead>
 
           <tbody>
-            {filtered.map((camera) => (
-              <tr key={camera.id}>
+            {cameras.map((camera) => (
+              <tr key={camera.camera_id}>
                 <td>
                   <div className="table-camera">
                     <div className="table-camera-icon">
@@ -151,7 +155,7 @@ export default function Cameras() {
 
                     <div>
                       <b>{camera.name}</b>
-                      <small>{camera.id}</small>
+                      <small>{camera.camera_id}</small>
                     </div>
                   </div>
                 </td>
@@ -159,10 +163,11 @@ export default function Cameras() {
                 <td>
                   <div className="source-cell">
                     <Video size={15} />
-                    <span title={camera.source}>
-                      {camera.source}
+                    <span title={camera.stream_url}>
+                      {camera.stream_url}
                     </span>
                   </div>
+                </td>
                 </td>
 
                 <td>
@@ -227,7 +232,6 @@ export default function Cameras() {
         </table>
       </div>
 
-      <div className="info-banner">
         <div className="info-mark">i</div>
 
         <p>
@@ -236,7 +240,6 @@ export default function Cameras() {
           This version uses local browser storage for demo data.
           Connect camera operations to the team API when available.
         </p>
-      </div>
 
       {showForm && (
         <div
@@ -347,3 +350,8 @@ export default function Cameras() {
     </div>
   );
 }
+
+
+
+
+

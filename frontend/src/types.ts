@@ -1,9 +1,13 @@
 export type Camera = {
-  id: string;
+  camera_id: string;
+  user_id: string;
   name: string;
-  source: string;
   location: string;
+  stream_url: string;
+  reference_image?: string;
   status: 'Online' | 'Offline';
+  created_at?: string;
+  updated_at?: string;
 };
 
 export type Drawing = {

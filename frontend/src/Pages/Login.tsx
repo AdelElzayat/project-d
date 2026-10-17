@@ -35,7 +35,7 @@ export default function Login() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!login(email, password)) {
+    if (!(await login(email, password))) {
       setError('Please enter your email and password.');
       return;
     }

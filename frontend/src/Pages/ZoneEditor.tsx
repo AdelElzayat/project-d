@@ -31,7 +31,7 @@ export default function ZoneEditor() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [cameraId, setCameraId] = useState(
-    searchParams.get('camera') || cameras[0]?.id || '',
+    searchParams.get('camera') || cameras[0]?.camera_id || '',
   );
 
   const [tool, setTool] = useState<Tool>('zone');
@@ -46,7 +46,7 @@ export default function ZoneEditor() {
   const [reference, setReference] = useState(demoImage);
   const [notice, setNotice] = useState('');
 
-  const camera = cameras.find((item) => item.id === cameraId);
+  const camera = cameras.find((item) => item.camera_id === cameraId);
 
   useEffect(() => {
     if (cameraId) {

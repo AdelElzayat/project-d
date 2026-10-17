@@ -5,9 +5,11 @@ import {
   type ReactNode,
 } from 'react';
 
+import { login } from '../Services/api';
+
 type AuthContextType = {
   isAuthenticated: boolean;
-  login: (email: string, password: string) => boolean;
+  login: (email: string, password: string) => Promise<boolean>;
   logout: () => void;
 };
 
@@ -22,18 +24,23 @@ export function AuthProvider({
     () => localStorage.getItem('visionops-auth') === 'true',
   );
 
-  function login(email: string, password: string) {
+  async function login(email: string, password: string) {
     if (!email.trim() || !password.trim()) return false;
 
-    // Demo only: replace with the real backend login API.
-    localStorage.setItem('visionops-auth', 'true');
-    setIsAuthenticated(true);
-
-    return true;
+    try {
+      const result = await login(email, password);
+      localStorage.setItem('visionops-auth', 'true');
+      localStorage.setItem('visionops-auth-token', result.access_token);
+      setIsAuthenticated(true);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function logout() {
     localStorage.removeItem('visionops-auth');
+    localStorage.removeItem('visionops-auth-token');
     setIsAuthenticated(false);
   }
 

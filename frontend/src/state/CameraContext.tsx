@@ -5,37 +5,18 @@ import {
   type ReactNode,
 } from 'react';
 
+import { fetchCameras } from '../Services/api';
 import type { Camera } from '../types';
 
-const initialCameras: Camera[] = [
-  {
-    id: 'cam-north',
-    name: 'North Entrance',
-    source: 'rtsp://192.168.1.101:554/stream1',
-    location: 'Building A - Ground floor',
-    status: 'Online',
-  },
-  {
-    id: 'cam-lobby',
-    name: 'Main Lobby',
-    source: 'rtsp://192.168.1.102:554/stream1',
-    location: 'Building A - Lobby',
-    status: 'Online',
-  },
-  {
-    id: 'cam-parking',
-    name: 'Parking Area',
-    source: 'rtsp://192.168.1.103:554/stream1',
-    location: 'Outdoor - Parking',
-    status: 'Offline',
-  },
-];
+const initialCameras: Camera[] = []
 
 type CameraContextType = {
   cameras: Camera[];
-  addCamera: (camera: Camera) => void;
-  updateCamera: (camera: Camera) => void;
-  deleteCamera: (id: string) => void;
+  isLoading: boolean;
+  error: string | null;
+  addCamera: (camera: Omit<Camera, 'camera_id' | 'created_at' | 'updated_at'>) => Promise<void>;
+  updateCamera: (camera: Camera) => Promise<void>;
+  deleteCamera: (id: string) => Promise<void>;
 };
 
 const CameraContext =
@@ -46,50 +27,65 @@ export function CameraProvider({
 }: {
   children: ReactNode;
 }) {
-  const [cameras, setCameras] = useState<Camera[]>(() => {
+  const [cameras, setCameras] = useState<Camera[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  async function loadCameras() {
     try {
-      const stored = localStorage.getItem('visionops-cameras');
-
-      return stored
-        ? (JSON.parse(stored) as Camera[])
-        : initialCameras;
-    } catch {
-      return initialCameras;
+      setIsLoading(true);
+      setError(null);
+      const data = await fetchCameras();
+      const list = (data as { cameras?: Camera[] }).cameras;
+      if (Array.isArray(list)) {
+        setCameras(list);
+      }
+    } catch (fetchError) {
+      setError(fetchError instanceof Error ? fetchError.message : 'Request failed');
+    } finally {
+      setIsLoading(false);
     }
-  });
-
-  function persist(next: Camera[]) {
-    setCameras(next);
-    localStorage.setItem(
-      'visionops-cameras',
-      JSON.stringify(next),
-    );
   }
 
-  function addCamera(camera: Camera) {
-    persist([...cameras, camera]);
+  async function addCamera(camera: Omit<Camera, 'camera_id' | 'created_at' | 'updated_at'>) {
+    const response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'}/cameras`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(camera),
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to add camera: ${response.status}`);
+    }
+    const newCamera = await response.json();
+    setCameras((prev) => [...prev, newCamera as Camera]);
   }
 
-  function updateCamera(camera: Camera) {
-    persist(
-      cameras.map((item) =>
-        item.id === camera.id ? camera : item,
-      ),
-    );
+  async function updateCamera(updated: Camera) {
+    const response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'}/cameras/${updated.camera_id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updated),
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to update camera: ${response.status}`);
+    }
+    const updatedCamera = await response.json();
+    setCameras((prev) => prev.map((c) => (c.camera_id === updated.camera_id ? updatedCamera as Camera : c)));
   }
 
-  function deleteCamera(id: string) {
-    persist(cameras.filter((camera) => camera.id !== id));
+  async function deleteCamera(id: string) {
+    const response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'}/cameras/${id}`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to delete camera: ${response.status}`);
+    }
+    setCameras((prev) => prev.filter((c) => c.camera_id !== id));
   }
 
   return (
     <CameraContext.Provider
-      value={{
-        cameras,
-        addCamera,
-        updateCamera,
-        deleteCamera,
-      }}
+      value={{ cameras, isLoading, error, addCamera, updateCamera, deleteCamera }}
     >
       {children}
     </CameraContext.Provider>
@@ -103,7 +99,6 @@ export function useCameras() {
     throw new Error(
       'useCameras must be used inside CameraProvider',
     );
-  }
 
   return context;
 }

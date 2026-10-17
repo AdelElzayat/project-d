@@ -14,6 +14,10 @@ import Layout from './Layouts/Layout';
 import Login from './Pages/Login';
 import Dashboard from './Pages/Dashboard';
 import Cameras from './Pages/Cameras';
+import Events from './Pages/Events';
+import Alerts from './Pages/Alerts';
+import Sessions from './Pages/Sessions';
+import Live from './Pages/Live';
 import ZoneEditor from './Pages/ZoneEditor';
 
 import { CameraProvider } from './state/CameraContext';
@@ -39,20 +43,19 @@ export default function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route element={<Layout />}>
-              <Route
-                path="/dashboard"
-                element={<Dashboard />}
-              />
+              <Route path="/dashboard" element={<Dashboard />} />
 
-              <Route
-                path="/cameras"
-                element={<Cameras />}
-              />
+              <Route path="/cameras" element={<Cameras />} />
 
-              <Route
-                path="/editor"
-                element={<ZoneEditor />}
-              />
+              <Route path="/events" element={<Events />} />
+
+              <Route path="/alerts" element={<Alerts />} />
+
+              <Route path="/sessions" element={<Sessions />} />
+
+              <Route path="/live" element={<Live />} />
+
+              <Route path="/editor" element={<ZoneEditor />} />
             </Route>
           </Route>
 
