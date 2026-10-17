@@ -18,6 +18,7 @@ def make_track(track_id, x1, y1, x2, y2):
         class_id=0,
         confidence=0.9,
         bbox=(float(x1), float(y1), float(x2), float(y2)),
+        camera_id="cam-01",
     )
 
 

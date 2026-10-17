@@ -357,8 +357,10 @@ class ByteTracker:
 
 
     def update(
-        self, detections: Sequence[Detection] | Sequence[dict], camera_id: str = ""
+        self, detections: Sequence[Detection] | Sequence[dict], *, camera_id: str
     ) -> FrameResult:
+        if not isinstance(camera_id, str) or not camera_id:
+            raise ValueError("camera_id must be a nonempty string.")
         self._frame_id += 1
         parsed = _parse_detections(detections)
         high = [entry for entry in parsed if entry[1] >= self.track_thresh]

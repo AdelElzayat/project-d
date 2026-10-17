@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 class Tracker(Protocol):
     def update(
-        self, detections: Sequence[Detection] | Sequence[dict], camera_id: str = ""
+        self, detections: Sequence[Detection] | Sequence[dict], *, camera_id: str
     ) -> "FrameResult":
         ...
 
