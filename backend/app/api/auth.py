@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
+from argon2.exceptions import InvalidHash, VerifyMismatchError
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt import PyJWTError, decode, encode
@@ -143,7 +143,7 @@ def login(request: LoginRequest, db: SessionDep):
         )
     try:
         _password_hasher.verify(user.password_hash, request.password)
-    except VerifyMismatchError as exc:
+    except (VerifyMismatchError, InvalidHash) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
