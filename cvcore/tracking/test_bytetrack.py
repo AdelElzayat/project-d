@@ -1,3 +1,5 @@
+import pytest
+
 from contracts.tracking import FrameResult
 from cvcore.tracking.bytetrack import ByteTracker
 
@@ -24,6 +26,23 @@ def test_low_score_detection_does_not_create_track():
     result = tracker.update(
         [{"bbox": (10.0, 10.0, 50.0, 50.0), "confidence": 0.05, "class_id": 0}]
     )
+    assert result.tracks == []
+
+
+@pytest.mark.parametrize("class_id", [-1, -0.5])
+def test_negative_class_id_detection_is_ignored(class_id):
+    tracker = ByteTracker(track_thresh=0.5)
+
+    result = tracker.update(
+        [
+            {
+                "bbox": (10.0, 10.0, 50.0, 50.0),
+                "confidence": 0.9,
+                "class_id": class_id,
+            }
+        ]
+    )
+
     assert result.tracks == []
 
 
