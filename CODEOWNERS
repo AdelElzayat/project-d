@@ -1,0 +1,5 @@
+contracts/ @AdelElzayat
+cvcore/ @AdelElzayat
+backend/app/schemas/ws_messages.py @AdelElzayat
+scripts/mock_publisher.py @AdelElzayat
+cvcore/tests/test_contracts.py @AdelElzayat

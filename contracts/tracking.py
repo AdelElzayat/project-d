@@ -6,12 +6,11 @@ class Track(BaseModel):
     class_id: int = Field(ge=0)
     confidence: float
     bbox: tuple[float, float, float, float]
-    camera_id: str = Field(default="")
+    camera_id: str = Field(min_length=1)
 
 
 class FrameResult(BaseModel):
     frame_id: int
     timestamp: float
     tracks: list[Track]
-    camera_id: str = Field(default="")
-    
+    camera_id: str = Field(min_length=1)

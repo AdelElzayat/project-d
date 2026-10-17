@@ -19,7 +19,7 @@ class MovementDirection(str, Enum):
 class TrackMovement(BaseModel):
     track_id: int
     class_id: int = Field(ge=0)
-    camera_id: str
+    camera_id: str = Field(min_length=1)
     direction: MovementDirection
 
 
