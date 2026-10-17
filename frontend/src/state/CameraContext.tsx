@@ -99,6 +99,7 @@ export function useCameras() {
     throw new Error(
       'useCameras must be used inside CameraProvider',
     );
+  }
 
   return context;
 }

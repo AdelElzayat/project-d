@@ -32,7 +32,7 @@ export default function Login() {
     return <Navigate to="/dashboard" replace />;
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (!(await login(email, password))) {

@@ -25,7 +25,6 @@ export default function Cameras() {
   const {
     cameras,
     isLoading,
-    error,
     addCamera,
     updateCamera,
     deleteCamera,
@@ -168,7 +167,6 @@ export default function Cameras() {
                     </span>
                   </div>
                 </td>
-                </td>
 
                 <td>
                   <span className="table-location">
@@ -231,15 +229,6 @@ export default function Cameras() {
           </tbody>
         </table>
       </div>
-
-        <div className="info-mark">i</div>
-
-        <p>
-          <b>Backend integration note</b>
-          <br />
-          This version uses local browser storage for demo data.
-          Connect camera operations to the team API when available.
-        </p>
 
       {showForm && (
         <div
