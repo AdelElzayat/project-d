@@ -1,22 +1,105 @@
-import { Outlet } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 
-import Navbar from "../components/Navbar/Navbar";
-import Sidebar from "../components/Sidebar/Sidebar";
+import {
+  Activity,
+  Camera,
+  CircleHelp,
+  LayoutDashboard,
+  LogOut,
+  ShieldCheck,
+  Video,
+} from 'lucide-react';
 
-function MainLayout() {
+import { useAuth } from '../auth/AuthContext';
+
+export default function Layout() {
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+
+  function handleLogout() {
+    logout();
+    navigate('/login', { replace: true });
+  }
+
   return (
-    <div className="app">
-      <Navbar />
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark">
+            <Video size={21} />
+          </div>
 
-      <div className="app-body">
-        <Sidebar />
+          <div>
+            <strong>VisionOps</strong>
+            <span>VIDEO INTELLIGENCE</span>
+          </div>
+        </div>
 
-        <main className="main-content">
+        <div className="workspace-label">WORKSPACE</div>
+
+        <nav className="side-nav">
+          <NavLink to="/dashboard">
+            <LayoutDashboard size={18} />
+            Dashboard
+          </NavLink>
+
+          <NavLink to="/cameras">
+            <Camera size={18} />
+            Cameras
+          </NavLink>
+
+          <NavLink to="/editor">
+            <Activity size={18} />
+            Zone &amp; Line Editor
+          </NavLink>
+        </nav>
+
+        <div className="sidebar-bottom">
+          <div className="secure-note">
+            <ShieldCheck size={17} />
+
+            <span>
+              <b>Protected workspace</b>
+              <small>Your session is active</small>
+            </span>
+          </div>
+
+          <button
+            className="logout-button"
+            onClick={handleLogout}
+          >
+            <LogOut size={17} />
+            Sign out
+          </button>
+
+          <div className="sidebar-foot">
+            <CircleHelp size={15} />
+            Task 6 · Frontend
+          </div>
+        </div>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar">
+          <div>
+            <span className="topbar-eyebrow">
+              PROJECT / TASK 06
+            </span>
+            <strong>Camera configuration</strong>
+          </div>
+
+          <div className="topbar-right">
+            <span className="status-dot" />
+            Demo environment
+
+            <div className="avatar">AH</div>
+          </div>
+        </header>
+
+        <div className="page-content">
           <Outlet />
-        </main>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }
-
-export default MainLayout;
