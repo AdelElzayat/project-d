@@ -1,31 +1,74 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { useEffect } from 'react';
 
-import MainLayout from "./Layouts/Layout";
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router-dom';
 
-import Dashboard from "./Pages/Dashboard";
-import Cameras from "./Pages/Cameras";
-import Events from "./Pages/Events";
-import Alerts from "./Pages/Alerts";
-import Sessions from "./Pages/Sessions";
-import Live from "./Pages/Live";
+import { AuthProvider } from './auth/AuthContext';
+import ProtectedRoute from './components/ProtectedRoute';
+import Layout from './Layouts/Layout';
 
-function App() {
-  return (
-    <Routes>
-      <Route path="/" element={<MainLayout />}>
-        <Route index element={<Navigate to="/dashboard" replace />} />
+import Login from './Pages/Login';
+import Dashboard from './Pages/Dashboard';
+import Cameras from './Pages/Cameras';
+import ZoneEditor from './Pages/ZoneEditor';
 
-        <Route path="dashboard" element={<Dashboard />} />
-        <Route path="cameras" element={<Cameras />} />
-        <Route path="events" element={<Events />} />
-        <Route path="alerts" element={<Alerts />} />
-        <Route path="sessions" element={<Sessions />} />
-        <Route path="live" element={<Live />} />
-      </Route>
+import { CameraProvider } from './state/CameraContext';
 
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
-    </Routes>
-  );
+function ScrollToTop() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+
+  return null;
 }
 
-export default App;
+export default function App() {
+  return (
+    <AuthProvider>
+      <CameraProvider>
+        <ScrollToTop />
+
+        <Routes>
+          <Route path="/login" element={<Login />} />
+
+          <Route element={<ProtectedRoute />}>
+            <Route element={<Layout />}>
+              <Route
+                path="/dashboard"
+                element={<Dashboard />}
+              />
+
+              <Route
+                path="/cameras"
+                element={<Cameras />}
+              />
+
+              <Route
+                path="/editor"
+                element={<ZoneEditor />}
+              />
+            </Route>
+          </Route>
+
+          <Route
+            path="/"
+            element={
+              <Navigate to="/dashboard" replace />
+            }
+          />
+
+          <Route
+            path="*"
+            element={<Navigate to="/" replace />}
+          />
+        </Routes>
+      </CameraProvider>
+    </AuthProvider>
+  );
+}

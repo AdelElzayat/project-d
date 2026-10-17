@@ -1,86 +1,349 @@
-import { useEffect, useState } from "react";
+import { useState, type FormEvent } from 'react';
 
-import { fetchCameras, getApiBaseUrl } from "../Services/api";
+import {
+  Camera as CameraIcon,
+  Edit2,
+  MapPin,
+  Plus,
+  Search,
+  Trash2,
+  Video,
+  X,
+} from 'lucide-react';
 
-type Camera = {
-  camera_id?: string;
-  name?: string;
-  location?: string;
-  status?: string;
+import { useCameras } from '../state/CameraContext';
+import type { Camera } from '../types';
+
+const emptyForm = {
+  name: '',
+  source: '',
+  location: '',
+  status: 'Online' as Camera['status'],
 };
 
-function Cameras() {
-  const [cameras, setCameras] = useState<Camera[]>([]);
-  const [error, setError] = useState<string | null>(null);
+export default function Cameras() {
+  const {
+    cameras,
+    addCamera,
+    updateCamera,
+    deleteCamera,
+  } = useCameras();
 
-  useEffect(() => {
-    let active = true;
-    fetchCameras()
-      .then((data) => {
-        if (!active) {
-          return;
-        }
-        const list = (data as { cameras?: Camera[] }).cameras;
-        if (Array.isArray(list)) {
-          setCameras(list);
-        }
-      })
-      .catch((fetchError: unknown) => {
-        if (active) {
-          setError(fetchError instanceof Error ? fetchError.message : "Request failed");
-        }
+  const [query, setQuery] = useState('');
+  const [editing, setEditing] = useState<Camera | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [error, setError] = useState('');
+
+  const filtered = cameras.filter((camera) =>
+    `${camera.name} ${camera.location} ${camera.source}`
+      .toLowerCase()
+      .includes(query.toLowerCase()),
+  );
+
+  function openAdd() {
+    setEditing(null);
+    setForm(emptyForm);
+    setError('');
+    setShowForm(true);
+  }
+
+  function openEdit(camera: Camera) {
+    setEditing(camera);
+
+    setForm({
+      name: camera.name,
+      source: camera.source,
+      location: camera.location,
+      status: camera.status,
+    });
+
+    setError('');
+    setShowForm(true);
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!form.name.trim() || !form.source.trim()) {
+      setError('Camera name and video source are required.');
+      return;
+    }
+
+    if (editing) {
+      updateCamera({
+        ...editing,
+        ...form,
       });
-    return () => {
-      active = false;
-    };
-  }, []);
+    } else {
+      addCamera({
+        ...form,
+        id: crypto.randomUUID(),
+      });
+    }
+
+    setShowForm(false);
+  }
+
+  function handleDelete(camera: Camera) {
+    const confirmed = window.confirm(
+      `Delete "${camera.name}"?`,
+    );
+
+    if (confirmed) {
+      deleteCamera(camera.id);
+    }
+  }
 
   return (
-    <div className="page">
-      <div className="page-header">
+    <div>
+      <div className="page-heading">
         <div>
-          <h2>Cameras</h2>
-          <p>Manage and monitor connected cameras. API: {getApiBaseUrl()}</p>
-          {error ? <p>{error}</p> : null}
+          <div className="eyebrow">CONFIGURATION</div>
+          <h1>Cameras &amp; video sources</h1>
+          <p>
+            Add, update, and manage your video sources.
+          </p>
         </div>
 
-        <button className="primary-button">+ Add Camera</button>
+        <button className="primary-button" onClick={openAdd}>
+          <Plus size={17} />
+          Add camera
+        </button>
       </div>
 
-      <div className="cards-grid">
-        {(cameras.length > 0
-          ? cameras.map((camera, index) => ({
-              id: camera.camera_id ?? String(index + 1),
-              name: camera.name ?? `Camera ${index + 1}`,
-              zone: camera.location ?? `Zone ${index + 1}`,
-              status: camera.status ?? "Connected",
-            }))
-          : [1, 2, 3, 4].map((camera) => ({
-              id: String(camera),
-              name: `Camera ${camera}`,
-              zone: `Zone ${camera}`,
-              status: "Connected",
-            }))
-        ).map((camera) => (
-          <div className="camera-card" key={camera.id}>
-            <div className="camera-preview">
-              <span>{camera.name}</span>
-              <span className="camera-live">LIVE</span>
-            </div>
+      <div className="list-toolbar">
+        <div className="search-box">
+          <Search size={17} />
 
-            <div className="camera-info">
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search cameras, locations, sources..."
+          />
+        </div>
+
+        <span className="result-count">
+          {filtered.length} source{filtered.length !== 1 ? 's' : ''}
+        </span>
+      </div>
+
+      <div className="camera-table-wrap">
+        <table className="camera-table">
+          <thead>
+            <tr>
+              <th>CAMERA</th>
+              <th>VIDEO SOURCE</th>
+              <th>LOCATION</th>
+              <th>STATUS</th>
+              <th>ACTIONS</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {filtered.map((camera) => (
+              <tr key={camera.id}>
+                <td>
+                  <div className="table-camera">
+                    <div className="table-camera-icon">
+                      <CameraIcon size={18} />
+                    </div>
+
+                    <div>
+                      <b>{camera.name}</b>
+                      <small>{camera.id}</small>
+                    </div>
+                  </div>
+                </td>
+
+                <td>
+                  <div className="source-cell">
+                    <Video size={15} />
+                    <span title={camera.source}>
+                      {camera.source}
+                    </span>
+                  </div>
+                </td>
+
+                <td>
+                  <span className="table-location">
+                    <MapPin size={14} />
+                    {camera.location || 'Not set'}
+                  </span>
+                </td>
+
+                <td>
+                  <span
+                    className={`status-pill ${camera.status.toLowerCase()}`}
+                  >
+                    <i />
+                    {camera.status}
+                  </span>
+                </td>
+
+                <td>
+                  <div className="table-actions">
+                    <button
+                      onClick={() => openEdit(camera)}
+                      aria-label="Edit camera"
+                    >
+                      <Edit2 size={16} />
+                    </button>
+
+                    <button
+                      className="danger-action"
+                      onClick={() => handleDelete(camera)}
+                      aria-label="Delete camera"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={5}>
+                  <div className="table-empty">
+                    <CameraIcon size={25} />
+                    <b>No video sources found</b>
+                    <span>
+                      Try another search or add a camera.
+                    </span>
+
+                    <button
+                      className="secondary-button"
+                      onClick={openAdd}
+                    >
+                      <Plus size={16} />
+                      Add camera
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="info-banner">
+        <div className="info-mark">i</div>
+
+        <p>
+          <b>Backend integration note</b>
+          <br />
+          This version uses local browser storage for demo data.
+          Connect camera operations to the team API when available.
+        </p>
+      </div>
+
+      {showForm && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setShowForm(false);
+            }
+          }}
+        >
+          <div className="modal-card">
+            <div className="modal-heading">
               <div>
-                <h3>{camera.name}</h3>
-                <p>{camera.zone}</p>
+                <div className="eyebrow">
+                  {editing ? 'UPDATE SOURCE' : 'NEW SOURCE'}
+                </div>
+
+                <h2>
+                  {editing ? 'Edit camera' : 'Add a camera'}
+                </h2>
+
+                <p>Configure the video source details.</p>
               </div>
 
-              <span className="connected">{camera.status}</span>
+              <button
+                className="modal-close"
+                onClick={() => setShowForm(false)}
+                aria-label="Close form"
+              >
+                <X size={19} />
+              </button>
             </div>
+
+            <form onSubmit={submit} className="camera-form">
+              <label>
+                Camera name *
+                <input
+                  value={form.name}
+                  onChange={(event) =>
+                    setForm({ ...form, name: event.target.value })
+                  }
+                  placeholder="e.g. North Entrance"
+                  required
+                />
+              </label>
+
+              <label>
+                Video source URL *
+                <input
+                  value={form.source}
+                  onChange={(event) =>
+                    setForm({ ...form, source: event.target.value })
+                  }
+                  placeholder="rtsp://192.168.1.10:554/stream"
+                  required
+                />
+              </label>
+
+              <label>
+                Location
+                <input
+                  value={form.location}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      location: event.target.value,
+                    })
+                  }
+                  placeholder="e.g. Building A - Floor 1"
+                />
+              </label>
+
+              <label>
+                Status
+                <select
+                  value={form.status}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      status: event.target.value as Camera['status'],
+                    })
+                  }
+                >
+                  <option value="Online">Online</option>
+                  <option value="Offline">Offline</option>
+                </select>
+              </label>
+
+              {error && <p className="form-error">{error}</p>}
+
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setShowForm(false)}
+                >
+                  Cancel
+                </button>
+
+                <button type="submit" className="primary-button">
+                  {editing ? 'Save changes' : 'Add camera'}
+                </button>
+              </div>
+            </form>
           </div>
-        ))}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
-
-export default Cameras;
