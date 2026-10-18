@@ -1,5 +1,6 @@
 """Serve the worker's latest annotated frame as a local MJPEG stream."""
 
+
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Condition, Event, Thread
@@ -8,7 +9,6 @@ from urllib.parse import urlsplit
 
 import cv2
 import numpy as np
-
 
 _VIEWER_HTML = b"""<!doctype html>
 <html lang="en">
