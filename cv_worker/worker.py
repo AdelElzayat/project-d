@@ -11,14 +11,14 @@ from redis.exceptions import RedisError
 
 from contracts.analytics import AnalyticsResult
 from contracts.tracking import FrameResult
+from cv_worker.mjpeg_server import MJPEGServer
+from cv_worker.redis_publisher import RedisPublisher
+from cv_worker.week2_tracking_demo import draw_tracks
 from cvcore.analytics.engine import AnalyticsEngine
 from cvcore.detection.yolo import YOLODetector
 from cvcore.tracking.bytetrack import ByteTracker
 from cvcore.tracking.trajectory import TrajectoryHistory
 from cvcore.video_reader import VideoFileReader
-from cv_worker.mjpeg_server import MJPEGServer
-from cv_worker.redis_publisher import RedisPublisher
-from cv_worker.week2_tracking_demo import draw_tracks
 
 
 def draw_analytics(

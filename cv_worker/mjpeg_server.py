@@ -3,6 +3,7 @@
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Condition, Event, Thread
+from typing import Self
 from urllib.parse import urlsplit
 
 import cv2
@@ -93,7 +94,7 @@ class MJPEGServer:
         browser_host = "127.0.0.1" if host == "0.0.0.0" else host
         self.url = f"http://{browser_host}:{self._httpd.server_port}"
 
-    def __enter__(self) -> "MJPEGServer":
+    def __enter__(self) -> "Self":
         try:
             self._thread.start()
         except BaseException:
