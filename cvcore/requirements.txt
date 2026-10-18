@@ -7,3 +7,5 @@ shapely==2.2.0
 -e ../contracts
 ruff==0.16.10
 pytest==9.1.1
+psutil>=6.0.0
+pynvml>=11.5.0
