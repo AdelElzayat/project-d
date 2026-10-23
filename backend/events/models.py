@@ -1,12 +1,12 @@
 from sqlalchemy import (
+    Boolean,
     Column,
+    DateTime,
+    Index,
     Integer,
     String,
-    DateTime,
-    func,
-    Index,
-    Boolean,
     Text,
+    func,
 )
 from sqlalchemy.orm import declarative_base
 

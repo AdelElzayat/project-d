@@ -1,14 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from typing import List
+from typing import Annotated
 
-from .database import get_db_session as get_db
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from . import models, schemas
+from .database import get_db_session as get_db
+
+DbDep = Annotated[AsyncSession, Depends(get_db)]
+FiltersDep = Annotated[schemas.EventListFilters, Depends()]
 
 
 router = APIRouter(prefix="/events", tags=["events"])
-
 
 
 @router.post(
@@ -18,7 +21,7 @@ router = APIRouter(prefix="/events", tags=["events"])
 )
 async def ingest_event(
     event_in: schemas.EventCreate,
-    db: AsyncSession = Depends(get_db),
+    db: DbDep,
 ):
     """Ingest a new event with validation."""
     # Validate kind is non-empty
@@ -47,11 +50,11 @@ async def ingest_event(
 
 @router.get(
     "",
-    response_model=List[schemas.EventResponse],
+    response_model=list[schemas.EventResponse],
 )
 async def list_events(
-    filters: schemas.EventListFilters = Depends(),
-    db: AsyncSession = Depends(get_db),
+    filters: FiltersDep,
+    db: DbDep,
 ):
     """List events with optional filters."""
     query = select(models.Event)

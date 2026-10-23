@@ -1,13 +1,11 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from typing import List
 
 from . import models
-
 
 router = APIRouter(prefix="/ws", tags=["websocket"])
 
 # Track active WebSocket connections
-active_connections: List[WebSocket] = []
+active_connections: list[WebSocket] = []
 
 
 router.dependency_overrides = {}
@@ -44,7 +42,7 @@ async def broadcast_event(event: models.Event):
     for connection in active_connections:
         try:
             await connection.send_json(message)
-        except Exception:
+        except Exception:  # noqa: BLE001
             disconnected.append(connection)
 
     # Remove disconnected clients

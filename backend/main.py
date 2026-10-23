@@ -1,9 +1,15 @@
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import create_async_engine
+
+from .core.config import settings
 from .events.routes import router as events_router
 from .events.websocket import router as ws_router
-from .core.config import settings
+
+logger = logging.getLogger(__name__)
+
 
 app = FastAPI(
     title="Project D Event Service",
@@ -36,9 +42,9 @@ async def on_startup():
             from .events import models
             await conn.run_sync(models.Base.metadata.create_all)
         await engine.dispose()
-    except Exception:
+    except Exception as exc:  # noqa: BLE001
         # Database may not be available during testing; health endpoint still works
-        pass
+        logger.warning("Database unavailable during startup: %s", exc)
 
 
 @app.get("/health", include_in_schema=False)

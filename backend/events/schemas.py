@@ -1,14 +1,14 @@
-from typing import Optional
 from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 
 class EventCreate(BaseModel):
     kind: str = Field(..., description="The type/category of event")
-    payload: Optional[dict] = Field(
+    payload: dict | None = Field(
         None, description="Optional free-form event data"
     )
-    snapshot_path: Optional[str] = Field(
+    snapshot_path: str | None = Field(
         None, description="Path to associated snapshot file"
     )
 
@@ -26,22 +26,22 @@ class EventCreate(BaseModel):
 class EventResponse(BaseModel):
     id: int
     kind: str
-    payload: Optional[dict]
+    payload: dict | None
     received_at: datetime
-    processed_at: Optional[datetime]
+    processed_at: datetime | None
     status: str
-    snapshot_path: Optional[str]
+    snapshot_path: str | None
 
     model_config = {"from_attributes": True}
 
 
 class EventListFilters(BaseModel):
-    kind: Optional[str] = Field(None, description="Filter by event kind")
-    status: Optional[str] = Field(None, description="Filter by status")
-    received_after: Optional[datetime] = Field(
+    kind: str | None = Field(None, description="Filter by event kind")
+    status: str | None = Field(None, description="Filter by status")
+    received_after: datetime | None = Field(
         None, description="Filter events received after this timestamp"
     )
-    received_before: Optional[datetime] = Field(
+    received_before: datetime | None = Field(
         None, description="Filter events received before this timestamp"
     )
     limit: int = Field(
