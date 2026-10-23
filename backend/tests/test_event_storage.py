@@ -10,10 +10,9 @@ for path in (str(BACKEND), str(ROOT)):
 
 import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import sessionmaker
 
 from app.db.base import Base
-from app.db.models import Event, RetentionContig, SnapshotPath
 from app.repositories.events import create_event, create_retention_contig, get_event, list_events
 from app.repositories.snapshot_paths import create_snapshot_path, get_snapshot_path
 
