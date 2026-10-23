@@ -13,7 +13,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.db.base import Base
-from app.repositories.events import create_event, create_retention_contig, get_event, list_events
+from app.repositories.events import (
+    create_event,
+    create_retention_contig,
+    get_event,
+    list_events,
+)
 from app.repositories.snapshot_paths import create_snapshot_path, get_snapshot_path
 
 

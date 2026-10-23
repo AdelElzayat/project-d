@@ -25,7 +25,7 @@ def create_event(db: Session, event_data: dict[str, Any]) -> Event:
     return event
 
 
-def create_retention_contig(db: Session, contig_data: dict[str, Any]) -> "RetentionContig":
+def create_retention_contig(db: Session, contig_data: dict[str, Any]):
     from app.db.models.retention_contig import RetentionContig
 
     contig = RetentionContig(**contig_data)
