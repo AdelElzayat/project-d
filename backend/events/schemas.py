@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Optional
 from datetime import datetime
 from pydantic import BaseModel, Field
 
@@ -12,7 +12,15 @@ class EventCreate(BaseModel):
         None, description="Path to associated snapshot file"
     )
 
-    model_config = {"json_schema_extra": {"example": {"kind": "detection", "payload": {"object": "car"}, "snapshot_path": "/snapshots/123.jpg"}}}
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "kind": "detection",
+                "payload": {"object": "car"},
+                "snapshot_path": "/snapshots/123.jpg",
+            }
+        }
+    }
 
 
 class EventResponse(BaseModel):
@@ -43,7 +51,16 @@ class EventListFilters(BaseModel):
         0, ge=0, description="Number of events to skip"
     )
 
-    model_config = {"json_schema_extra": {"example": {"kind": "detection", "status": "processed", "limit": 20, "offset": 0}}}
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "kind": "detection",
+                "status": "processed",
+                "limit": 20,
+                "offset": 0,
+            }
+        }
+    }
 
 
 class RetentionConfigCreate(BaseModel):

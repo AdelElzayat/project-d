@@ -40,7 +40,7 @@ async def ingest_event(
     await db.commit()
     await db.refresh(db_event)
 
-    # TODO: Process event asynchronously (e.g., publish to Redis queue, trigger worker)
+    # TODO: Process event asynchronously (e.g., publish to Redis queue)
 
     return db_event
 

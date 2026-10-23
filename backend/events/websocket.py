@@ -2,7 +2,6 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from typing import List
 
 from . import models
-from .database import get_db_session
 
 
 router = APIRouter(prefix="/ws", tags=["websocket"])
@@ -39,7 +38,7 @@ async def broadcast_event(event: models.Event):
         "status": event.status,
         "snapshot_path": event.snapshot_path,
     }
-    message = event_schema.__dict__ if hasattr(event_schema, '__dict__') else str(event_schema)
+    message = event_schema
 
     disconnected = []
     for connection in active_connections:
