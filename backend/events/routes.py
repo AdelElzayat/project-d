@@ -3,8 +3,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import List
 
-from ..database import get_db_session as get_db
-from ..events import models, schemas
+from .database import get_db_session as get_db
+from . import models, schemas
 
 
 router = APIRouter(prefix="/events", tags=["events"])

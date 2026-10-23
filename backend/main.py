@@ -32,7 +32,7 @@ async def on_startup():
     """Initialize database tables on startup."""
     engine = create_async_engine(settings.database_url)
     async with engine.begin() as conn:
-        from ..events import models
+        from .events import models
         await conn.run_sync(models.Base.metadata.create_all)
 
 
