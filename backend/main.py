@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.ext.asyncio import create_async_engine
 from .events.routes import router as events_router
 from .events.websocket import router as ws_router
 from .core.config import settings
@@ -29,9 +30,8 @@ app.include_router(ws_router)
 @app.on_event("startup")
 async def on_startup():
     """Initialize database tables on startup."""
-    async with __import__("sqlalchemy").asyncio.create_engine(
-        settings.database_url
-    ).begin() as conn:
+    engine = create_async_engine(settings.database_url)
+    async with engine.begin() as conn:
         from ..events import models
         await conn.run_sync(models.Base.metadata.create_all)
 
