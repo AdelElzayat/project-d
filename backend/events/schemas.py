@@ -49,7 +49,7 @@ class EventListFilters(BaseModel):
 class RetentionConfigCreate(BaseModel):
     kind: str = Field(..., description="Event kind this retention rule applies to")
     max_days: int = Field(
-        ..., ge=1, le=365, description "Maximum retention period in days"
+        ..., ge=1, le=365, description="Maximum retention period in days"
     )
 
 

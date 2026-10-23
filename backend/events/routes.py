@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import List
@@ -17,7 +17,6 @@ router = APIRouter(prefix="/events", tags=["events"])
     response_model=schemas.EventResponse,
 )
 async def ingest_event(
-    request: Request,
     event_in: schemas.EventCreate,
     db: AsyncSession = Depends(get_db),
 ):

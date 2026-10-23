@@ -1,10 +1,8 @@
-import asyncio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from typing import List
 
-from . import models, schemas
+from . import models
 from .database import get_db_session
-# Note: get_db_session is used for dependency injection, not directly in websocket
 
 
 router = APIRouter(prefix="/ws", tags=["websocket"])
