@@ -1,0 +1,2 @@
+﻿clip,role,reason,status
+video-sample.mp4,demo_tuning,"647-frame prefix annotated in CVAT and used for tuning; not an independent held-out evaluation clip",provisional_review
