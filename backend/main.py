@@ -1,0 +1,42 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from .events.routes import router as events_router
+from .events.websocket import router as ws_router
+from .core.config import settings
+
+app = FastAPI(
+    title="Project D Event Service",
+    description="Event ingestion, listing, and WebSocket push service",
+    version="1.0.0",
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+)
+
+# Set up CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Include routers
+app.include_router(events_router)
+app.include_router(ws_router)
+
+
+@app.on_event("startup")
+async def on_startup():
+    """Initialize database tables on startup."""
+    async with __import__("sqlalchemy").asyncio.create_engine(
+        settings.database_url
+    ).begin() as conn:
+        from ..events import models
+        await conn.run_sync(models.Base.metadata.create_all)
+
+
+@app.get("/health", include_in_schema=False)
+async def health_check():
+    """Health check endpoint."""
+    return {"status": "ok", "service": "event-service"}
