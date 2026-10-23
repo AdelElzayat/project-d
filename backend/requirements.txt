@@ -18,5 +18,4 @@ pytest-cov==7.1.0
 python-dotenv==1.2.4
 websockets==17.2
 ruff==0.16.10
-greenell
 -e ../contracts
