@@ -8,7 +8,7 @@ from contracts.zone_events import EventPayload, EventType, RuleType
 
 try:
     from redis import Redis
-except Exception:
+except Exception:  # noqa: BLE001
     Redis = None
 
 

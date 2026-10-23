@@ -44,8 +44,8 @@ import psutil
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from cvcore.detection.yolo import YOLODetector          # noqa: E402
-from cvcore.tracking.bytetrack import ByteTracker        # noqa: E402
+from cvcore.detection.yolo import YOLODetector
+from cvcore.tracking.bytetrack import ByteTracker
 
 # ---------------------------------------------------------------------------
 # Optional GPU monitoring via pynvml
@@ -56,7 +56,7 @@ try:
 
     pynvml.nvmlInit()
     _HAS_NVML = True
-except Exception:
+except Exception:  # noqa: BLE001
     pynvml = None  # type: ignore[assignment]
 
 
@@ -73,7 +73,7 @@ def _gpu_stats(device_index: int = 0) -> dict[str, float]:
             "vram_used_mb": mem.used / (1024 ** 2),
             "vram_total_mb": mem.total / (1024 ** 2),
         }
-    except Exception:
+    except Exception:  # noqa: BLE001
         return {"gpu_util_pct": 0.0, "vram_used_mb": 0.0, "vram_total_mb": 0.0}
 
 
