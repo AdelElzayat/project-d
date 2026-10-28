@@ -1,6 +1,5 @@
 """Week 3: run the CV pipeline, publish tracks, and serve annotated MJPEG."""
 
-import argparse
 import math
 import time
 import webbrowser
@@ -14,6 +13,7 @@ from contracts.tracking import FrameResult
 from cv_worker.mjpeg_server import MJPEGServer
 from cv_worker.redis_publisher import RedisPublisher
 from cv_worker.week2_tracking_demo import draw_tracks
+from cv_worker.worker_cli import build_parser, resolve_source
 from cvcore.analytics.engine import AnalyticsEngine
 from cvcore.detection.yolo import YOLODetector
 from cvcore.tracking.bytetrack import ByteTracker
@@ -129,55 +129,15 @@ def draw_analytics(
 
 
 def main() -> None:
-    project_root = Path(__file__).resolve().parent.parent
-
-    parser = argparse.ArgumentParser(description=__doc__)
-
-    parser.add_argument(
-        "--source",
-        type=Path,
-        default=project_root / "videos" / "sample.mp4",
-    )
-    parser.add_argument(
-        "--model",
-        type=Path,
-        default=project_root / "yolov8n.pt",
-    )
-    parser.add_argument("--camera-id", default="camera_1")
-    parser.add_argument("--device", default="0")
-    parser.add_argument("--confidence", type=float, default=0.1)
-    parser.add_argument(
-        "--max-frames",
-        type=int,
-        default=120,
-        help="0 processes the whole video.",
-    )
-    parser.add_argument(
-        "--redis-url",
-        default="redis://localhost:6379/0",
-    )
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8001)
-    parser.add_argument(
-        "--show",
-        action="store_true",
-        help="Also show the OpenCV preview window.",
-    )
-    parser.add_argument(
-        "--open-browser",
-        action="store_true",
-        help="Open the browser viewer before playback.",
-    )
-    parser.add_argument(
-        "--exit-on-end",
-        action="store_true",
-        help="Close the server when playback finishes.",
-    )
+    parser = build_parser(description=__doc__)
 
     args = parser.parse_args()
 
-    if not args.source.is_file():
-        parser.error(f"Video not found: {args.source}")
+    source = resolve_source(args.source)
+    live_source = isinstance(source, int) or "://" in str(source)
+
+    if not live_source and not Path(str(source)).is_file():
+        parser.error(f"Video not found: {source}")
 
     if not args.model.is_file():
         parser.error(f"Model not found: {args.model}")
@@ -195,18 +155,23 @@ def main() -> None:
         parser.error("--port must be between 1 and 65535.")
 
     # Read the source FPS for tracker timestamps and playback speed.
-    capture = cv2.VideoCapture(str(args.source))
+    capture = cv2.VideoCapture(
+        source if isinstance(source, int) else str(source)
+    )
 
     try:
         if not capture.isOpened():
-            parser.error(f"Could not open video: {args.source}")
+            parser.error(f"Could not open video: {source}")
 
         fps = capture.get(cv2.CAP_PROP_FPS)
     finally:
         capture.release()
 
     if not math.isfinite(fps) or fps <= 0:
-        parser.error("Could not read a valid FPS from this video.")
+        if live_source:
+            fps = 30.0
+        else:
+            parser.error("Could not read a valid FPS from this video.")
 
     publisher = RedisPublisher(redis_url=args.redis_url)
     window_name = "Week 3 worker"
@@ -220,9 +185,16 @@ def main() -> None:
         detector = YOLODetector(
             model=args.model,
             confidence=args.confidence,
+            classes=args.classes,
             device=args.device,
         )
-        tracker = ByteTracker(frame_rate=fps)
+        tracker = ByteTracker(
+            track_thresh=args.track_thresh,
+            low_thresh=args.low_thresh,
+            match_thresh=args.match_thresh,
+            max_time_lost=args.max_time_lost,
+            frame_rate=fps,
+        )
         trajectories = TrajectoryHistory(max_length=50)
         analytics_engine = AnalyticsEngine()
 
@@ -256,7 +228,7 @@ def main() -> None:
 
             user_stopped = False
 
-            with VideoFileReader(args.source) as reader:
+            with VideoFileReader(source) as reader:
                 for frame_number, frame in enumerate(reader, start=1):
                     frame_started = time.monotonic()
 

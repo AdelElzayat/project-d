@@ -1,0 +1,124 @@
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from cvcore.detection.settings import DetectorSettings
+from cvcore.tracking.settings import TrackerSettings
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+DEFAULT_DETECTOR = DetectorSettings()
+DEFAULT_TRACKER = TrackerSettings()
+
+
+def parse_classes(value: str) -> list[int] | None:
+    text = value.strip()
+
+    if not text or text.lower() == "all":
+        return None
+
+    return [int(part) for part in text.split(",") if part.strip()]
+
+
+def resolve_source(value: str | int) -> str | int:
+    if isinstance(value, int):
+        return value
+
+    text = str(value).strip()
+
+    if text.isdigit():
+        return int(text)
+
+    return text
+
+
+def build_parser(
+    description: str | None = None,
+) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=description)
+
+    parser.add_argument(
+        "--source",
+        type=str,
+        default=str(PROJECT_ROOT / "videos" / "sample.mp4"),
+    )
+    parser.add_argument(
+        "--model",
+        type=Path,
+        default=PROJECT_ROOT / "yolov8n.pt",
+    )
+    parser.add_argument("--camera-id", default="camera_1")
+    parser.add_argument("--device", default="0")
+    parser.add_argument(
+        "--confidence",
+        type=float,
+        default=DEFAULT_DETECTOR.confidence,
+    )
+    parser.add_argument(
+        "--classes",
+        type=parse_classes,
+        default=DEFAULT_DETECTOR.classes,
+        help="Comma-separated COCO class IDs, or 'all'.",
+    )
+    parser.add_argument(
+        "--track-thresh",
+        type=float,
+        default=DEFAULT_TRACKER.track_thresh,
+    )
+    parser.add_argument(
+        "--low-thresh",
+        type=float,
+        default=DEFAULT_TRACKER.low_thresh,
+    )
+    parser.add_argument(
+        "--match-thresh",
+        type=float,
+        default=DEFAULT_TRACKER.match_thresh,
+    )
+    parser.add_argument(
+        "--max-time-lost",
+        type=int,
+        default=DEFAULT_TRACKER.max_time_lost,
+    )
+    parser.add_argument(
+        "--max-frames",
+        type=int,
+        default=120,
+        help="0 processes the whole video.",
+    )
+    parser.add_argument(
+        "--redis-url",
+        default="redis://localhost:6379/0",
+    )
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8001)
+    parser.add_argument(
+        "--show",
+        action="store_true",
+        help="Also show the OpenCV preview window.",
+    )
+    parser.add_argument(
+        "--open-browser",
+        action="store_true",
+        help="Open the browser viewer before playback.",
+    )
+    parser.add_argument(
+        "--exit-on-end",
+        action="store_true",
+        help="Close the server when playback finishes.",
+    )
+
+    return parser
+
+
+def available_flags(
+    parser: argparse.ArgumentParser | None = None,
+) -> set[str]:
+    parser = parser or build_parser()
+    return {
+        option
+        for action in parser._actions
+        for option in action.option_strings
+        if option.startswith("--")
+    }

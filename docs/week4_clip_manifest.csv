@@ -1,0 +1,4 @@
+﻿clip,role,source,fps,width,height,frames,annotation_version,reason,status
+video-sample.mp4,demo_tuning,videos/video-sample.mp4,12.0,768,432,647,video-sample_v1,"647-frame clip annotated in CVAT (330 boxes, 6 tracks, frames 28-601); used for tuning, so it is not a held-out evaluation clip",annotated
+video 2.mp4,evaluation,Shared Drive / Tracking Data / Videos,,,,unassigned,"Selected as an independent evaluation clip; must never be used for tuning",planned_not_annotated
+video 3.mp4,evaluation,Shared Drive / Tracking Data / Videos,,,,unassigned,"Second independent evaluation clip; must never be used for tuning",planned_not_annotated

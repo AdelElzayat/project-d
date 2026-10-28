@@ -346,13 +346,11 @@ class ByteTracker:
 
                 if distance <= max_distance:
                     normalized_distance = distance / max_distance
-                    cost[track_index, det_index] = (
-                        0.5 + 0.49 * normalized_distance
-                    )
+                    cost[track_index, det_index] = normalized_distance
                 else:
                     cost[track_index, det_index] = 1e6
 
-        return _assign(cost, max(cost_limit, 0.99))
+        return _assign(cost, cost_limit)
 
 
 

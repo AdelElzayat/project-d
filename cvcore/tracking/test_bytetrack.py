@@ -214,3 +214,27 @@ def test_persistent_id_when_detection_moves_beyond_overlap():
 
     assert len(second.tracks) == 1
     assert second.tracks[0].track_id == track_id
+
+
+def test_match_thresh_rejects_low_overlap_association():
+    def ids_after_move(match_thresh):
+        tracker = ByteTracker(
+            track_thresh=0.5,
+            match_thresh=match_thresh,
+            max_time_lost=40,
+            frame_rate=10.0,
+        )
+        first = tracker.update(
+            [{"bbox": (10.0, 10.0, 50.0, 50.0), "confidence": 0.9, "class_id": 0}],
+            camera_id="cam-01",
+        )
+        second = tracker.update(
+            [{"bbox": (35.0, 10.0, 75.0, 50.0), "confidence": 0.9, "class_id": 0}],
+            camera_id="cam-01",
+        )
+        assert len(first.tracks) == 1
+        assert len(second.tracks) == 1
+        return first.tracks[0].track_id, second.tracks[0].track_id
+
+    assert ids_after_move(0.4) == (1, 1)
+    assert ids_after_move(0.95) == (1, 2)
