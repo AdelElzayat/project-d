@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 Box = tuple[float, float, float, float]
 
@@ -26,7 +26,10 @@ def box_iou(first: Box, second: Box) -> float:
     return intersection / union if union > 0.0 else 0.0
 
 
-def load_mot_file(path: str | Path) -> dict[int, list[dict[str, Any]]]:
+def load_mot_file(
+    path: str | Path,
+    class_map: dict[int, int] | None = None,
+) -> dict[int, list[dict[str, Any]]]:
     """Read a CVAT MOT export `gt.txt` into frame-indexed GT boxes.
 
     CVAT MOT rows are frame, track_id, x, y, width, height, not_ignored,
@@ -50,7 +53,20 @@ def load_mot_file(path: str | Path) -> dict[int, list[dict[str, Any]]]:
                 raise ValueError(f"Invalid numeric MOT value in {source}:{line_number}") from exc
             if frame < 1 or width <= 0 or height <= 0 or not_ignored == 0:
                 continue
-            frames[frame].append({"track_id": track_id, "bbox": xywh_to_xyxy(x, y, width, height)})
+            class_value = (
+                int(float(row[7].strip()))
+                if len(row) >= 8 and row[7].strip()
+                else 0
+            )
+            if class_map is not None:
+                class_value = class_map.get(class_value, class_value)
+            frames[frame].append(
+                {
+                    "track_id": track_id,
+                    "bbox": xywh_to_xyxy(x, y, width, height),
+                    "class_id": class_value,
+                }
+            )
     return dict(frames)
 
 
@@ -58,10 +74,15 @@ def _greedy_iou_matches(
     ground_truth: list[dict[str, Any]],
     predictions: list[dict[str, Any]],
     iou_threshold: float,
+    match_classes: bool = False,
 ) -> list[tuple[int, int]]:
     candidates: list[tuple[float, int, int]] = []
     for gt_index, gt in enumerate(ground_truth):
         for pred_index, prediction in enumerate(predictions):
+            if match_classes and int(gt.get("class_id", 0)) != int(
+                prediction.get("class_id", 0)
+            ):
+                continue
             overlap = box_iou(tuple(gt["bbox"]), tuple(prediction["bbox"]))
             if overlap >= iou_threshold:
                 candidates.append((overlap, gt_index, pred_index))
@@ -82,6 +103,7 @@ def evaluate_tracking(
     ground_truth_frames: dict[int, list[dict[str, Any]]],
     prediction_frames: dict[int, list[dict[str, Any]]],
     iou_threshold: float = 0.5,
+    match_classes: bool = False,
 ) -> dict[str, Any]:
     """Compute ID switches and trajectory fragmentations at a fixed IoU.
 
@@ -104,7 +126,9 @@ def evaluate_tracking(
         gt_items = ground_truth_frames.get(frame_number, [])
         pred_items = prediction_frames.get(frame_number, [])
         total_gt_detections += len(gt_items)
-        matches = _greedy_iou_matches(gt_items, pred_items, iou_threshold)
+        matches = _greedy_iou_matches(
+            gt_items, pred_items, iou_threshold, match_classes
+        )
         match_by_gt = {
             gt_index: int(pred_items[pred_index]["track_id"])
             for gt_index, pred_index in matches
@@ -140,6 +164,40 @@ def evaluate_tracking(
             missed_after_match = False
 
     recall = matched_gt_detections / total_gt_detections if total_gt_detections else None
+
+    per_gt_prediction_counts: dict[int, dict[int, int]] = defaultdict(
+        lambda: defaultdict(int)
+    )
+    for gt_id, observations in per_gt_observations.items():
+        for _, predicted_id in observations:
+            if predicted_id is not None:
+                per_gt_prediction_counts[gt_id][predicted_id] += 1
+
+    candidates = sorted(
+        (
+            (count, gt_id, predicted_id)
+            for gt_id, counts in per_gt_prediction_counts.items()
+            for predicted_id, count in counts.items()
+        ),
+        reverse=True,
+    )
+    used_gt_ids: set[int] = set()
+    used_prediction_ids: set[int] = set()
+    idtp = 0
+    for count, gt_id, predicted_id in candidates:
+        if gt_id in used_gt_ids or predicted_id in used_prediction_ids:
+            continue
+        used_gt_ids.add(gt_id)
+        used_prediction_ids.add(predicted_id)
+        idtp += count
+
+    total_prediction_detections = sum(
+        len(items) for items in prediction_frames.values()
+    )
+    idfn = total_gt_detections - idtp
+    idfp = total_prediction_detections - idtp
+    idf1 = 2 * idtp / (2 * idtp + idfp + idfn) if idtp else 0.0
+    trajectories = len(per_gt_observations)
     return {
         "id_switches": id_switches,
         "fragmentations": fragmentations,
@@ -148,6 +206,16 @@ def evaluate_tracking(
         "matched_ground_truth_detections": matched_gt_detections,
         "recall_at_iou": recall,
         "iou_threshold": iou_threshold,
+        "idtp": idtp,
+        "idfp": idfp,
+        "idfn": idfn,
+        "idf1": idf1,
+        "id_switches_per_trajectory": (
+            id_switches / trajectories if trajectories else 0.0
+        ),
+        "fragmentations_per_trajectory": (
+            fragmentations / trajectories if trajectories else 0.0
+        ),
     }
 
 

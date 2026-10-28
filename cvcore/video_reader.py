@@ -13,16 +13,26 @@ class VideoFileReader(Iterator[np.ndarray]):
 
     def __init__(
         self,
-        source: str | Path,
+        source: str | Path | int,
         *,
         loop: bool = False,
     ) -> None:
-        self.source = Path(source)
+        self.source: str | Path | int = source
 
-        if not self.source.is_file():
-            raise FileNotFoundError(
-                f"Video not found: {self.source}"
-            )
+        if isinstance(source, int):
+            self.source = source
+        else:
+            text = str(source)
+
+            if "://" not in text:
+                path = Path(text)
+
+                if not path.is_file():
+                    raise FileNotFoundError(
+                        f"Video not found: {path}"
+                    )
+
+                self.source = path
 
         self.loop = loop
         self.restarts = 0
@@ -30,7 +40,11 @@ class VideoFileReader(Iterator[np.ndarray]):
         self._capture = self._open_capture()
 
     def _open_capture(self) -> cv2.VideoCapture:
-        capture = cv2.VideoCapture(str(self.source))
+        capture = cv2.VideoCapture(
+            self.source
+            if isinstance(self.source, int)
+            else str(self.source)
+        )
 
         if not capture.isOpened():
             capture.release()

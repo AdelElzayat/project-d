@@ -30,7 +30,7 @@ jobs:
       - run: pip install -r requirements.txt
         working-directory: cv_worker
       - run: python -B -m ruff check contracts cvcore cv_worker
-      - run: python -B -m pytest cvcore -q
+      - run: python -B -m pytest cvcore cv_worker -q
   frontend:
     runs-on: ubuntu-latest
     steps:
