@@ -2,6 +2,8 @@ from enum import Enum
 
 from pydantic import BaseModel, Field
 
+from contracts.zone_events import Event
+
 
 class MovementDirection(str, Enum):
     UNKNOWN = "unknown"
@@ -27,3 +29,4 @@ class AnalyticsResult(BaseModel):
     current_counts: dict[int, int]
     total_unique_counts: dict[int, int]
     movements: list[TrackMovement]
+    events: list[Event] = Field(default_factory=list)
