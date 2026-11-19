@@ -1,4 +1,4 @@
-"""Publish tracking results using the backend's Redis message format."""
+"""Publish worker tracks, counts, and events to Redis."""
 
 import json
 from datetime import datetime, timezone
@@ -7,6 +7,7 @@ from redis import Redis
 from redis.backoff import NoBackoff
 from redis.retry import Retry
 
+from contracts.analytics import AnalyticsResult
 from contracts.tracking import FrameResult
 
 
@@ -35,19 +36,45 @@ class RedisPublisher:
             decode_responses=True,
             socket_connect_timeout=2.0,
             socket_timeout=2.0,
-            # Surface connection errors without automatically resending a frame.
             retry=Retry(NoBackoff(), 0),
         )
 
     def ping(self) -> bool:
-        """Check whether the Redis server is reachable."""
+        """Check whether Redis is reachable."""
         return bool(self._client.ping())
 
     def publish(self, result: FrameResult) -> int:
-        """Send one frame; return the number of subscribed clients."""
+        """Publish a tracking frame and return the subscriber count."""
         message = build_tracking_message(result)
         encoded_message = json.dumps(message, allow_nan=False)
         return self._client.publish(self.channel, encoded_message)
+
+    def publish_frame(self, result: FrameResult, analytics: AnalyticsResult) -> None:
+        """Publish one frame's tracks, counts, and analytics events."""
+        current = analytics.current_counts
+        vehicle_classes = (1, 2, 3, 5, 7)
+
+        counts_message = {
+            "type": "counts",
+            "camera_id": result.camera_id,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "payload": {
+                "frame_id": result.frame_id,
+                "current_counts": current,
+                "total_unique_counts": analytics.total_unique_counts,
+                "persons": current.get(0, 0),
+                "vehicles": sum(current.get(class_id, 0) for class_id in vehicle_classes),
+                "tracks": len(result.tracks),
+            },
+        }
+
+        messages = [build_tracking_message(result), counts_message]
+        messages.extend(event.model_dump(mode="json") for event in analytics.events)
+
+        with self._client.pipeline(transaction=False) as pipeline:
+            for message in messages:
+                pipeline.publish(self.channel, json.dumps(message, allow_nan=False))
+            pipeline.execute()
 
     def close(self) -> None:
         """Release the Redis connection when the worker stops."""
