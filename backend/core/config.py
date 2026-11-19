@@ -49,7 +49,7 @@ class Settings(BaseSettings):
         description="Default retention period in days",
     )
 
-    model_config = {"env_file": ".env", "case_sensitive": False}
+    model_config = {"env_file": ".env", "case_sensitive": False, "extra": "ignore"}
 
 
 settings = Settings()

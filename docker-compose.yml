@@ -59,6 +59,7 @@ services:
       context: .
       dockerfile: ./backend/Dockerfile
     container_name: backend
+    working_dir: /app/backend
     restart: unless-stopped
     ports:
       - "127.0.0.1:8000:8000"
@@ -74,6 +75,7 @@ services:
     volumes:
       - ./backend:/app/backend
       - ./contracts:/app/contracts
+      - ./scripts:/app/scripts
     depends_on:
       postgres:
         condition: service_healthy

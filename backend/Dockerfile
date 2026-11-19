@@ -16,7 +16,7 @@ RUN apt-get update && \
 # Install Python dependencies first (layer caching)
 COPY ./backend/requirements.txt ./backend/requirements.txt
 COPY ./contracts ./contracts
-RUN pip install --no-cache-dir -r backend/requirements.txt
+RUN cd /app/backend && pip install --no-cache-dir -r requirements.txt
 
 # Copy application code
 COPY ./backend ./backend

@@ -51,11 +51,11 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("alert_id"),
     )
     with op.batch_alter_table("zones") as batch_op:
-        batch_op.alter_column("threshold", existing_type=sa.String(length=64), type_=sa.Float(), nullable=True)
+        batch_op.alter_column("threshold", existing_type=sa.String(length=64), type_=sa.Float(), nullable=True, postgresql_using="threshold::double precision")
 
 
 def downgrade() -> None:
     with op.batch_alter_table("zones") as batch_op:
-        batch_op.alter_column("threshold", existing_type=sa.Float(), type_=sa.String(length=64), nullable=True)
+        batch_op.alter_column("threshold", existing_type=sa.Float(), type_=sa.String(length=64), nullable=True, postgresql_using="threshold::text")
     op.drop_table("alerts")
     op.drop_table("events")
