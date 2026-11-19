@@ -12,6 +12,7 @@ from app.api.websocket import router as websocket_router
 from app.api.zones import router as zones_router
 from app.config import get_settings
 from app.services.redis_subscriber import RedisSubscriber
+from events import events_router
 
 settings = get_settings()
 
@@ -42,4 +43,5 @@ app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(zones_router)
 app.include_router(lines_router)
+app.include_router(events_router, prefix="/events")
 app.include_router(websocket_router)

@@ -239,6 +239,55 @@ export async function fetchLines(): Promise<LineRecord[]> {
   return Array.isArray(data.lines) ? data.lines : [];
 }
 
+export type EventRecord = {
+  event_id: string;
+  camera_id: string;
+  timestamp: string;
+  event_type: string;
+  zone_id: string | null;
+  rule_type: string | null;
+  track_id: number | null;
+  class_id: number | null;
+  confidence: number | null;
+  bbox: unknown;
+  point: unknown;
+  event_metadata: Record<string, unknown>;
+  created_at: string;
+};
+
+export type EventFilters = {
+  event_type?: string | null;
+  camera_id?: string | null;
+  zone_id?: string | null;
+  track_id?: number | null;
+  since?: string | null;
+  until?: string | null;
+  limit?: number;
+  offset?: number;
+};
+
+export async function fetchEvents(filters?: EventFilters): Promise<EventRecord[]> {
+  const params = new URLSearchParams();
+  if (filters?.event_type) params.set("event_type", filters.event_type);
+  if (filters?.camera_id) params.set("camera_id", filters.camera_id);
+  if (filters?.zone_id) params.set("zone_id", filters.zone_id);
+  if (filters?.track_id !== undefined) params.set("track_id", String(filters.track_id));
+  if (filters?.since) params.set("since", filters.since);
+  if (filters?.until) params.set("until", filters.until);
+  if (filters?.limit !== undefined) params.set("limit", String(filters.limit));
+  if (filters?.offset !== undefined) params.set("offset", String(filters.offset));
+
+  const path = params.toString() ? `/events?${params.toString()}` : "/events";
+  const response = await authorizedFetch(path);
+
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  const data = (await response.json()) as EventRecord[];
+  return Array.isArray(data) ? data : [];
+}
+
 export async function fetchReferenceImage(
   cameraId: string,
 ): Promise<string> {

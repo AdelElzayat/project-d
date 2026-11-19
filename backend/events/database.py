@@ -1,15 +1,12 @@
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import AsyncAdaptedQueuePool
 
-from ..core.config import settings
+from core.config import settings
 
+database_url = settings.database_url or "sqlite+aiosqlite:///:memory:"
 engine = create_async_engine(
-    settings.database_url,
-    echo=settings.database_echo,
-    pool_size=settings.database_pool_size,
-    max_overflow=settings.database_max_overflow,
-    poolclass=AsyncAdaptedQueuePool,
+    database_url,
+    pool_pre_ping=True,
 )
 
 async_session_factory = sessionmaker(

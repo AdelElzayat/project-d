@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 
 import {
@@ -6,7 +7,9 @@ import {
   CircleHelp,
   LayoutDashboard,
   LogOut,
+  Moon,
   ShieldCheck,
+  Sun,
   Video,
 } from 'lucide-react';
 
@@ -15,10 +18,23 @@ import { useAuth } from '../auth/AuthContext';
 export default function Layout() {
   const { logout } = useAuth();
   const navigate = useNavigate();
+  const [darkMode, setDarkMode] = useState(false);
+
+  useEffect(() => {
+    if (darkMode) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [darkMode]);
 
   function handleLogout() {
     logout();
     navigate('/login', { replace: true });
+  }
+
+  function toggleDarkMode() {
+    setDarkMode((prev) => !prev);
   }
 
   return (
@@ -91,6 +107,14 @@ export default function Layout() {
           <div className="topbar-right">
             <span className="status-dot" />
             Demo environment
+
+            <button
+              className="theme-toggle"
+              onClick={toggleDarkMode}
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {darkMode ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
 
             <div className="avatar">AH</div>
           </div>

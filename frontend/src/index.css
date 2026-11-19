@@ -2728,3 +2728,145 @@ button {
     font-size: 23px;
   }
 }
+
+.dark {
+  color: #e5e7eb;
+  background: #0f172a;
+}
+
+.dark .navbar,
+.dark .sidebar,
+.dark .main-area,
+.dark .page,
+.dark .counter-card,
+.dark .panel,
+.dark .table-wrapper,
+.dark .modal-card,
+.dark .login-card,
+.dark .drawing-canvas {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #e5e7eb !important;
+}
+
+.dark .navbar,
+.dark .sidebar {
+  border-bottom-color: #334155 !important;
+  border-right-color: #334155 !important;
+}
+
+.dark .nav-link,
+.dark .sidebar-title,
+.dark .settings-label,
+.dark .filter-field label,
+.dark .counter-label {
+  color: #94a3b8 !important;
+}
+
+.dark .nav-link:hover {
+  background: #334155 !important;
+  color: #e5e7eb !important;
+}
+
+.dark .nav-link.active {
+  background: #3b82f6 !important;
+  color: #ffffff !important;
+}
+
+.dark .counter-card,
+.dark .panel,
+.dark .table-wrapper {
+  background: #1e293b !important;
+  border: 1px solid #334155 !important;
+}
+
+.dark .counter-value {
+  color: #ffffff !important;
+}
+
+.dark .filter-field input,
+.dark .filter-field select {
+  background: #0f172a !important;
+  border: 1px solid #334155 !important;
+  color: #e5e7eb !important;
+}
+
+.dark .filter-field select option {
+  background: #0f172a !important;
+  color: #e5e7eb !important;
+}
+
+.dark .page-header h2,
+.dark .page-header p,
+.dark h2,
+.dark h3,
+.dark .panel-header h3 {
+  color: #f8fafc !important;
+}
+
+.dark .table-wrapper table {
+  color: #e5e7eb !important;
+}
+
+.dark .table-wrapper th {
+  color: #94a3b8 !important;
+  border-bottom-color: #334155 !important;
+}
+
+.dark .table-wrapper td {
+  border-bottom-color: #334155 !important;
+}
+
+.dark .empty-row {
+  color: #94a3b8 !important;
+}
+
+.dark .error-banner {
+  background: #7f1d1d !important;
+  color: #fecaca !important;
+  border-color: #991b1b !important;
+}
+
+.dark .secondary-button {
+  background: #334155 !important;
+  color: #e5e7eb !important;
+  border: 1px solid #475569 !important;
+}
+
+.dark .secondary-button:hover {
+  background: #475569 !important;
+}
+
+.dark .loading-badge {
+  color: #94a3b8 !important;
+}
+
+.theme-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #e5e9f2;
+  background: #ffffff;
+  color: #526078;
+  border-radius: 8px;
+  cursor: pointer;
+  margin-left: 12px;
+}
+
+.theme-toggle:hover {
+  border-color: #2563eb;
+  color: #2563eb;
+}
+
+.dark .theme-toggle {
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: #e5e7eb;
+}
+
+.dark .theme-toggle:hover {
+  border-color: #3b82f6;
+  color: #3b82f6;
+}
