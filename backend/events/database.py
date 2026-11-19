@@ -1,7 +1,6 @@
+from core.config import settings
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
-
-from core.config import settings
 
 database_url = settings.database_url or "sqlite+aiosqlite:///:memory:"
 engine = create_async_engine(

@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 
+from events import events_router
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -12,7 +13,6 @@ from app.api.websocket import router as websocket_router
 from app.api.zones import router as zones_router
 from app.config import get_settings
 from app.services.redis_subscriber import RedisSubscriber
-from events import events_router
 
 settings = get_settings()
 
