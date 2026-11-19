@@ -1,9 +1,10 @@
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from app.api.auth import AdminOrOperator, CurrentUser, SessionDep
 from app.repositories import lines as line_repo
 from app.repositories.cameras import get_camera
+from contracts.zone_events import LineGeometry, RuleType
 
 router = APIRouter()
 
@@ -11,18 +12,30 @@ router = APIRouter()
 class LineCreate(BaseModel):
     camera_id: str
     name: str
-    geometry: dict | None = None
-    rule_type: str | None = None
+    geometry: LineGeometry
+    rule_type: RuleType = RuleType.LINE_CROSSING
     enabled: bool = True
     cooldown_ms: int | None = None
+
+    @model_validator(mode="after")
+    def validate_rule(self) -> "LineCreate":
+        if self.rule_type != RuleType.LINE_CROSSING:
+            raise ValueError("Line resources require line_crossing rules.")
+        return self
 
 
 class LineUpdate(BaseModel):
     name: str | None = None
-    geometry: dict | None = None
-    rule_type: str | None = None
+    geometry: LineGeometry | None = None
+    rule_type: RuleType | None = None
     enabled: bool | None = None
     cooldown_ms: int | None = None
+
+    @model_validator(mode="after")
+    def validate_rule(self) -> "LineUpdate":
+        if self.rule_type is not None and self.rule_type != RuleType.LINE_CROSSING:
+            raise ValueError("Line resources require line_crossing rules.")
+        return self
 
 
 def _line_out(line) -> dict:
@@ -53,7 +66,7 @@ def create_line(
 ):
     if get_camera(db, line_data.camera_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Camera not found")
-    line = line_repo.create_line(db, line_data.model_dump())
+    line = line_repo.create_line(db, line_data.model_dump(mode="json"))
     return _line_out(line)
 
 
@@ -76,7 +89,9 @@ def update_line(
     if line is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Line not found")
     update_data = {
-        key: value for key, value in line_data.model_dump().items() if value is not None
+        key: value
+        for key, value in line_data.model_dump(mode="json").items()
+        if value is not None
     }
     line = line_repo.update_line(db, line_id, update_data)
     return _line_out(line)

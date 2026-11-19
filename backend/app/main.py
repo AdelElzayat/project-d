@@ -1,20 +1,42 @@
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 
-from events import events_router
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.auth import router as auth_router
 from app.api.cameras import router as cameras_router
+from app.api.events import router as events_router
 from app.api.health import router as health_router
 from app.api.lines import router as lines_router
+from app.api.retention import router as retention_router
 from app.api.users import router as users_router
 from app.api.websocket import router as websocket_router
 from app.api.zones import router as zones_router
 from app.config import get_settings
+from app.services.event_broadcaster import manager
+from app.services.events import persist_message
 from app.services.redis_subscriber import RedisSubscriber
 
+logger = logging.getLogger(__name__)
 settings = get_settings()
+
+
+async def _forward_redis_messages(subscriber: RedisSubscriber) -> None:
+    while True:
+        message = await subscriber.queue.get()
+        if message.get("type") == "event" and settings.database_url:
+            try:
+                stored = await asyncio.to_thread(persist_message, message)
+                if stored is None:
+                    continue
+            except (SQLAlchemyError, ValidationError) as exc:
+                logger.warning("failed to persist Redis event: %s", exc)
+                continue
+        await manager.broadcast(message)
 
 
 @asynccontextmanager
@@ -23,7 +45,13 @@ async def lifespan(app: FastAPI):
     if settings.redis_url:
         await subscriber.start()
     app.state.redis_subscriber = subscriber
+    forwarder = asyncio.create_task(_forward_redis_messages(subscriber))
     yield
+    forwarder.cancel()
+    try:
+        await forwarder
+    except asyncio.CancelledError:
+        pass
     await subscriber.stop()
 
 
@@ -43,5 +71,6 @@ app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(zones_router)
 app.include_router(lines_router)
-app.include_router(events_router, prefix="/events")
+app.include_router(events_router)
+app.include_router(retention_router)
 app.include_router(websocket_router)

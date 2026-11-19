@@ -11,7 +11,10 @@ export type TokenResponse = {
 };
 
 export type Geometry = {
+  type?: 'polygon' | 'line';
   points: [number, number][];
+  direction?: 'in' | 'out' | 'both';
+  thickness_px?: number;
 };
 
 export type ZoneRecord = {

@@ -3,6 +3,7 @@ from app.db.models.alert import Alert
 from app.db.models.camera import Camera
 from app.db.models.event import Event
 from app.db.models.line import Line
+from app.db.models.retention_config import RetentionConfig
 from app.db.models.retention_contig import RetentionContig
 from app.db.models.role import Role
 from app.db.models.session import Session
@@ -16,6 +17,7 @@ __all__ = [
     "Camera",
     "Event",
     "Line",
+    "RetentionConfig",
     "RetentionContig",
     "Role",
     "Session",

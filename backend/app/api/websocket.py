@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from app.schemas.ws_messages import ClientAction, ClientMessage, ServerMessage
+from app.services.event_broadcaster import manager
 
 logger = logging.getLogger(__name__)
 
@@ -31,45 +33,49 @@ def _handle_client_message(
 
 @router.websocket("/ws")
 async def websocket_gateway(websocket: WebSocket) -> None:
-    await websocket.accept()
+    queue = await manager.connect(websocket)
     _clients[websocket] = set()
+    task_broadcast = asyncio.create_task(queue.get())
+    task_client = asyncio.create_task(websocket.receive_text())
     try:
         while True:
-            subscriber = websocket.app.state.redis_subscriber
-            task_queue = asyncio.create_task(subscriber.queue.get())
-            task_client = asyncio.create_task(websocket.receive_text())
-            try:
-                done, pending = await asyncio.wait(
-                    (task_queue, task_client),
-                    timeout=0.25,
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
-            except BaseException:
-                task_queue.cancel()
-                task_client.cancel()
-                raise
+            done, _ = await asyncio.wait(
+                (task_broadcast, task_client),
+                return_when=asyncio.FIRST_COMPLETED,
+            )
             for task in done:
-                if task.cancelled():
-                    continue
                 exc = task.exception()
+                if isinstance(exc, WebSocketDisconnect):
+                    raise exc
                 if exc is not None:
                     logger.debug("websocket task failed: %r", exc)
-                    continue
-                payload = task.result()
-                if isinstance(payload, dict):
-                    _handle_client_message(websocket, payload)
+                elif task is task_client:
+                    payload = task.result()
+                    try:
+                        decoded = json.loads(payload)
+                    except (TypeError, ValueError):
+                        logger.debug("ignoring non-JSON client message: %r", payload)
+                    else:
+                        if isinstance(decoded, dict):
+                            _handle_client_message(websocket, decoded)
                 else:
+                    payload = task.result()
                     try:
                         message = ServerMessage.model_validate(payload)
                     except ValidationError:
                         logger.debug("ignoring invalid server message: %r", payload)
-                        continue
-                    if not _clients[websocket] or message.camera_id in _clients[websocket]:
-                        await websocket.send_text(message.model_dump_json())
-            for task in pending:
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
+                    else:
+                        if not _clients[websocket] or message.camera_id in _clients[websocket]:
+                            await websocket.send_text(message.model_dump_json())
+                if task is task_client:
+                    task_client = asyncio.create_task(websocket.receive_text())
+                else:
+                    task_broadcast = asyncio.create_task(queue.get())
     except WebSocketDisconnect:
-        _clients.pop(websocket, None)
+        pass
     finally:
+        task_broadcast.cancel()
+        task_client.cancel()
+        await asyncio.gather(task_broadcast, task_client, return_exceptions=True)
         _clients.pop(websocket, None)
+        manager.disconnect(websocket)

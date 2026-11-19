@@ -67,10 +67,26 @@ export default function Events() {
       'ws://127.0.0.1:8000/ws',
       (message: ServerMessage) => {
         if (message.type === 'event') {
-          setEvents((prev) => [message.payload as unknown as EventRecord, ...prev].slice(0, 100));
+          const payload = message.payload as Record<string, unknown>;
+          const liveEvent: EventRecord = {
+            event_id: String(payload.event_id ?? ''),
+            camera_id: message.camera_id,
+            timestamp: message.timestamp,
+            event_type: String(payload.event_type ?? 'unknown'),
+            zone_id: (payload.zone_id as string | null) ?? null,
+            rule_type: (payload.rule_type as string | null) ?? null,
+            track_id: (payload.track_id as number | null) ?? null,
+            class_id: (payload.class_id as number | null) ?? null,
+            confidence: (payload.confidence as number | null) ?? null,
+            bbox: payload.bbox ?? null,
+            point: payload.point ?? null,
+            event_metadata: (payload.metadata as Record<string, unknown>) ?? {},
+            created_at: message.timestamp,
+          };
+          setEvents((prev) => [liveEvent, ...prev].slice(0, 100));
           setTotal((prev) => prev + 1);
           setCounters((prev) => {
-            const type = String((message.payload as Record<string, unknown>).event_type || 'unknown');
+            const type = liveEvent.event_type;
             return { ...prev, [type]: (prev[type] || 0) + 1 };
           });
         }

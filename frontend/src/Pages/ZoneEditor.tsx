@@ -40,17 +40,26 @@ type Tool = 'select' | 'zone' | 'line';
 const demoImage =
   'https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=1400&q=85';
 
+const fallbackImageSize = { width: 1920, height: 1080 };
+
+type ImageSize = { width: number; height: number };
+
 function geometryToPoints(
   geometry: Geometry | null | undefined,
+  imageSize: ImageSize,
 ): Drawing['points'] {
   const points: Drawing['points'] = [];
+  const usesPixels = Boolean(geometry?.type);
 
   for (const entry of geometry?.points ?? []) {
     if (Array.isArray(entry) && entry.length >= 2) {
       const [x, y] = entry;
 
       if (Number.isFinite(x) && Number.isFinite(y)) {
-        points.push({ x, y });
+        points.push({
+          x: Number((usesPixels ? (x / imageSize.width) * 100 : x).toFixed(2)),
+          y: Number((usesPixels ? (y / imageSize.height) * 100 : y).toFixed(2)),
+        });
       }
     }
   }
@@ -60,20 +69,34 @@ function geometryToPoints(
 
 function pointsToGeometry(
   points: Drawing['points'],
+  drawingType: Drawing['type'],
+  imageSize: ImageSize,
 ): Geometry {
+  const pixelPoints = points.map(
+    ({ x, y }) =>
+      [
+        Number(((x / 100) * imageSize.width).toFixed(2)),
+        Number(((y / 100) * imageSize.height).toFixed(2)),
+      ] as [number, number],
+  );
+
+  if (drawingType === 'Line') {
+    return {
+      type: 'line',
+      points: pixelPoints.slice(0, 2),
+      direction: 'both',
+      thickness_px: 4,
+    };
+  }
+
   return {
-    points: points.map(
-      ({ x, y }) =>
-        [
-          Number(x.toFixed(2)),
-          Number(y.toFixed(2)),
-        ] as [number, number],
-    ),
+    type: 'polygon',
+    points: pixelPoints,
   };
 }
 
-function zoneToDrawing(zone: ZoneRecord): Drawing | null {
-  const points = geometryToPoints(zone.geometry);
+function zoneToDrawing(zone: ZoneRecord, imageSize: ImageSize): Drawing | null {
+  const points = geometryToPoints(zone.geometry, imageSize);
 
   if (points.length === 0) return null;
 
@@ -86,8 +109,8 @@ function zoneToDrawing(zone: ZoneRecord): Drawing | null {
   };
 }
 
-function lineToDrawing(line: LineRecord): Drawing | null {
-  const points = geometryToPoints(line.geometry);
+function lineToDrawing(line: LineRecord, imageSize: ImageSize): Drawing | null {
+  const points = geometryToPoints(line.geometry, imageSize);
 
   if (points.length === 0) return null;
 
@@ -123,6 +146,7 @@ export default function ZoneEditor() {
   const [label, setLabel] = useState('Monitoring zone');
   const [saved, setSaved] = useState(false);
   const [reference, setReference] = useState(demoImage);
+  const [imageSize, setImageSize] = useState<ImageSize>(fallbackImageSize);
   const [notice, setNotice] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -150,6 +174,25 @@ export default function ZoneEditor() {
   }, [cameraId, setSearchParams]);
 
   useEffect(() => {
+    const image = new Image();
+    image.onload = () => {
+      if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+        setImageSize((current) =>
+          current.width === image.naturalWidth &&
+          current.height === image.naturalHeight
+            ? current
+            : { width: image.naturalWidth, height: image.naturalHeight },
+        );
+      }
+    };
+    image.src = reference;
+
+    return () => {
+      image.onload = null;
+    };
+  }, [reference]);
+
+  useEffect(() => {
     if (!cameraId) return;
 
     let cancelled = false;
@@ -172,11 +215,11 @@ export default function ZoneEditor() {
         setDrawings([
           ...zones
             .filter((zone) => zone.camera_id === cameraId)
-            .map(zoneToDrawing)
+            .map((zone) => zoneToDrawing(zone, imageSize))
             .filter(isDrawing),
           ...lines
             .filter((line) => line.camera_id === cameraId)
-            .map(lineToDrawing)
+            .map((line) => lineToDrawing(line, imageSize))
             .filter(isDrawing),
         ]);
       } catch (error) {
@@ -227,7 +270,7 @@ export default function ZoneEditor() {
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [cameraId, cameras]);
+  }, [cameraId, cameras, imageSize]);
 
   function canvasClick(event: MouseEvent<HTMLDivElement>) {
     if (tool === 'select') return;
@@ -257,14 +300,13 @@ export default function ZoneEditor() {
   }
 
   function finishDrawing() {
-    const minimum = tool === 'zone' ? 3 : 2;
+    if (tool === 'zone' && draft.length < 3) {
+      setNotice('A zone needs at least three points.');
+      return;
+    }
 
-    if (draft.length < minimum) {
-      setNotice(
-        tool === 'zone'
-          ? 'A zone needs at least three points.'
-          : 'A line needs at least two points.',
-      );
+    if (tool === 'line' && draft.length !== 2) {
+      setNotice('A line needs exactly two points.');
       return;
     }
 
@@ -286,7 +328,7 @@ export default function ZoneEditor() {
   ): Promise<Drawing> {
     const body = {
       name: drawing.label,
-      geometry: pointsToGeometry(drawing.points),
+      geometry: pointsToGeometry(drawing.points, drawing.type, imageSize),
       rule_type:
         drawing.type === 'Zone' ? 'zone_entry' : 'line_crossing',
     };

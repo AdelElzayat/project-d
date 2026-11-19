@@ -1,11 +1,11 @@
 from sqlalchemy import (
+    JSON,
     Boolean,
     Column,
     DateTime,
     Index,
     Integer,
     String,
-    Text,
     func,
 )
 from sqlalchemy.orm import declarative_base
@@ -14,11 +14,11 @@ Base = declarative_base()
 
 
 class Event(Base):
-    __tablename__ = "events"
+    __tablename__ = "legacy_events"
 
     id = Column(Integer, primary_key=True, index=True)
     kind = Column(String, nullable=False, index=True)
-    payload = Column(Text, nullable=True)
+    payload = Column(JSON, nullable=True)
     received_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -52,7 +52,7 @@ class Snapshot(Base):
 
 
 class RetentionConfig(Base):
-    __tablename__ = "retention_config"
+    __tablename__ = "legacy_retention_config"
 
     id = Column(Integer, primary_key=True, index=True)
     kind = Column(String, nullable=False, unique=True)
