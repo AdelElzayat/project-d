@@ -6,6 +6,10 @@ import { connectWebSocket } from "../Services/websocket";
 
 function Live() {
   const [connected, setConnected] = useState(false);
+  const [streamFailed, setStreamFailed] = useState(false);
+
+  const mjpegUrl =
+    import.meta.env.VITE_MJPEG_URL ?? "http://127.0.0.1:8001/stream.mjpg";
 
   const [liveData, setLiveData] = useState<LiveData>({
     type: "live_update",
@@ -109,19 +113,31 @@ function Live() {
       </div>
 
       <section className="video-viewer">
-        <div className="video-placeholder">
-          <div className="video-icon">▣</div>
+        {streamFailed ? (
+          <div className="video-placeholder">
+            <div className="video-icon">▣</div>
 
-          <h3>Live Video Stream</h3>
+            <h3>Live Video Stream</h3>
 
-          <p>
-            Camera video stream will appear here.
-          </p>
+            <p>
+              Start the worker to publish the MJPEG stream.
+            </p>
 
-          <span>
-            Video viewer placeholder
-          </span>
-        </div>
+            <button
+              className="secondary-button"
+              onClick={() => setStreamFailed(false)}
+            >
+              Retry stream
+            </button>
+          </div>
+        ) : (
+          <img
+            className="video-stream"
+            src={mjpegUrl}
+            alt="Live video stream"
+            onError={() => setStreamFailed(true)}
+          />
+        )}
       </section>
 
       <section className="live-stats">

@@ -888,6 +888,24 @@ td {
   font-size: 11px;
 }
 
+.video-stream {
+  display: block;
+
+  width: 100%;
+
+  height: auto;
+
+  max-height: 520px;
+
+  object-fit: contain;
+
+  background: #000;
+}
+
+.video-placeholder .secondary-button {
+  margin-top: 15px;
+}
+
 /* LIVE STATS */
 
 .live-stats {

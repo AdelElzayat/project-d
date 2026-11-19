@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import {
   fetchEvents,
+  getApiBaseUrl,
   type EventRecord,
 } from '../Services/api';
 import { connectWebSocket, type ServerMessage } from '../Services/websocket';
@@ -63,8 +64,12 @@ export default function Events() {
   }, [loadEvents]);
 
   useEffect(() => {
+    const apiBase = getApiBaseUrl();
+    const wsBase = apiBase.startsWith('https')
+      ? apiBase.replace(/^https/, 'wss')
+      : apiBase.replace(/^http/, 'ws');
     const socket = connectWebSocket(
-      'ws://127.0.0.1:8000/ws',
+      `${wsBase}/ws`,
       (message: ServerMessage) => {
         if (message.type === 'event') {
           const payload = message.payload as Record<string, unknown>;

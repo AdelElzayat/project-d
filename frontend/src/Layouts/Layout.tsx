@@ -3,11 +3,13 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 
 import {
   Activity,
+  Bell,
   Camera,
   CircleHelp,
   LayoutDashboard,
   LogOut,
   Moon,
+  Radio,
   ShieldCheck,
   Sun,
   Video,
@@ -64,9 +66,23 @@ export default function Layout() {
             Cameras
           </NavLink>
 
+          <NavLink to="/events">
+            <Bell size={18} />
+            Events
+          </NavLink>
+
           <NavLink to="/editor">
             <Activity size={18} />
             Zone &amp; Line Editor
+          </NavLink>
+        </nav>
+
+        <div className="workspace-label">LIVE</div>
+
+        <nav className="side-nav">
+          <NavLink to="/live">
+            <Radio size={18} />
+            Live Monitor
           </NavLink>
         </nav>
 
