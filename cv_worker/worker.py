@@ -21,6 +21,18 @@ from cvcore.tracking.trajectory import TrajectoryHistory
 from cvcore.video_reader import VideoFileReader
 
 
+def resolve_device(value: str) -> str:
+    if value != "auto":
+        return value
+
+    try:
+        import torch
+    except ImportError:
+        return "cpu"
+
+    return "0" if torch.cuda.is_available() else "cpu"
+
+
 def draw_analytics(
     frame,
     result: FrameResult,
@@ -186,7 +198,7 @@ def main() -> None:
             model=args.model,
             confidence=args.confidence,
             classes=args.classes,
-            device=args.device,
+            device=resolve_device(args.device),
         )
         tracker = ByteTracker(
             track_thresh=args.track_thresh,

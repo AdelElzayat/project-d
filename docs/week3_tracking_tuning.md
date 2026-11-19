@@ -8,7 +8,7 @@ The objective of this task was to visualize object trajectories, tune ByteTrack 
 
 Updated `cv_worker/week2_tracking_demo.py` to display object trajectories.
 
-- Maintained a history of up to 100 previous positions for each tracked object.
+- Maintained a history of up to 50 previous positions for each tracked object.
 - Used magenta trajectory lines with a thickness of 3 pixels.
 - Applied anti-aliasing to improve visual quality.
 
@@ -52,7 +52,7 @@ Command executed:
 
 `.\cv_worker\.venv\Scripts\python.exe -m pytest .\cvcore\tracking -v`
 
-Result: 20 tests passed.
+Result: 23 tests passed.
 
 The tests covered tracker interfaces, trajectories, association, object movement, temporary detection loss, and track removal.
 
@@ -81,4 +81,4 @@ The changes were committed and pushed to GitHub. They have not been merged into 
 
 ## 9. Conclusion
 
-The task implemented trajectory overlays, improved track-to-detection association, evaluated tracker parameters on sample videos, and tested lost and removed track behavior. All 20 tracking tests passed, and the code and calibration results were pushed to the dedicated feature branch.
+The task implemented trajectory overlays, improved track-to-detection association, evaluated tracker parameters on sample videos, and tested lost and removed track behavior. All 23 tracking tests passed, and the code and calibration results were pushed to the dedicated feature branch.

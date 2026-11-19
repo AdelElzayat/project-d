@@ -11,7 +11,7 @@ import {
   Eye,
   EyeOff,
   LockKeyhole,
-  Mail,
+  User,
   Video,
 } from 'lucide-react';
 
@@ -23,10 +23,11 @@ export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
@@ -34,19 +35,27 @@ export default function Login() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setError('');
+    setIsSubmitting(true);
 
-    if (!(await login(email, password))) {
-      setError('Please enter your email and password.');
-      return;
+    try {
+      const result = await login(username, password);
+
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+
+      const from = (
+        location.state as {
+          from?: { pathname?: string };
+        } | null
+      )?.from?.pathname;
+
+      navigate(from || '/dashboard', { replace: true });
+    } finally {
+      setIsSubmitting(false);
     }
-
-    const from = (
-      location.state as {
-        from?: { pathname?: string };
-      } | null
-    )?.from?.pathname;
-
-    navigate(from || '/dashboard', { replace: true });
   }
 
   return (
@@ -126,17 +135,18 @@ export default function Login() {
           </p>
 
           <form onSubmit={submit}>
-            <label htmlFor="email">Email address</label>
+            <label htmlFor="username">Username</label>
 
             <div className="input-wrap">
-              <Mail size={18} />
+              <User size={18} />
 
               <input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="you@company.com"
+                id="username"
+                type="text"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                placeholder="admin"
+                autoComplete="username"
                 required
               />
             </div>
@@ -180,8 +190,9 @@ export default function Login() {
             <button
               className="primary-button login-submit"
               type="submit"
+              disabled={isSubmitting}
             >
-              Sign in
+              {isSubmitting ? 'Signing in...' : 'Sign in'}
               <ArrowRight size={18} />
             </button>
           </form>
@@ -189,9 +200,9 @@ export default function Login() {
           <div className="demo-hint">
             <span className="hint-dot" />
             <span>
-              <b>Demo mode</b>
+              <b>Seeded account</b>
               <small>
-                Any non-empty email and password will work.
+                Use the credentials created by the backend seed.
               </small>
             </span>
           </div>

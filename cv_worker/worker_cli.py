@@ -41,7 +41,7 @@ def build_parser(
     parser.add_argument(
         "--source",
         type=str,
-        default=str(PROJECT_ROOT / "videos" / "sample.mp4"),
+        default=str(PROJECT_ROOT / "cv_worker" / "videos" / "sample.mp4"),
     )
     parser.add_argument(
         "--model",
@@ -49,7 +49,11 @@ def build_parser(
         default=PROJECT_ROOT / "yolov8n.pt",
     )
     parser.add_argument("--camera-id", default="camera_1")
-    parser.add_argument("--device", default="0")
+    parser.add_argument(
+        "--device",
+        default="auto",
+        help="'auto' picks CUDA when available, otherwise CPU.",
+    )
     parser.add_argument(
         "--confidence",
         type=float,

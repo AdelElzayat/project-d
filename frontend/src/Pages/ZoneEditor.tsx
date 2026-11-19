@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react';
+import {
+  useEffect,
+  useState,
+  type MouseEvent,
+} from 'react';
 
 import {
   Activity,
@@ -17,6 +21,17 @@ import {
 } from 'lucide-react';
 
 import { useSearchParams } from 'react-router-dom';
+import {
+  deleteResource,
+  fetchLines,
+  fetchReferenceImage,
+  fetchZones,
+  postJson,
+  putJson,
+  type Geometry,
+  type LineRecord,
+  type ZoneRecord,
+} from '../Services/api';
 import { useCameras } from '../state/CameraContext';
 import type { Drawing } from '../types';
 
@@ -24,6 +39,70 @@ type Tool = 'select' | 'zone' | 'line';
 
 const demoImage =
   'https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=1400&q=85';
+
+function geometryToPoints(
+  geometry: Geometry | null | undefined,
+): Drawing['points'] {
+  const points: Drawing['points'] = [];
+
+  for (const entry of geometry?.points ?? []) {
+    if (Array.isArray(entry) && entry.length >= 2) {
+      const [x, y] = entry;
+
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        points.push({ x, y });
+      }
+    }
+  }
+
+  return points;
+}
+
+function pointsToGeometry(
+  points: Drawing['points'],
+): Geometry {
+  return {
+    points: points.map(
+      ({ x, y }) =>
+        [
+          Number(x.toFixed(2)),
+          Number(y.toFixed(2)),
+        ] as [number, number],
+    ),
+  };
+}
+
+function zoneToDrawing(zone: ZoneRecord): Drawing | null {
+  const points = geometryToPoints(zone.geometry);
+
+  if (points.length === 0) return null;
+
+  return {
+    id: `zone-${zone.zone_id}`,
+    remoteId: zone.zone_id,
+    type: 'Zone',
+    points,
+    label: zone.name,
+  };
+}
+
+function lineToDrawing(line: LineRecord): Drawing | null {
+  const points = geometryToPoints(line.geometry);
+
+  if (points.length === 0) return null;
+
+  return {
+    id: `line-${line.line_id}`,
+    remoteId: line.line_id,
+    type: 'Line',
+    points,
+    label: line.name,
+  };
+}
+
+function isDrawing(value: Drawing | null): value is Drawing {
+  return value !== null;
+}
 
 export default function ZoneEditor() {
   const { cameras } = useCameras();
@@ -45,8 +124,24 @@ export default function ZoneEditor() {
   const [saved, setSaved] = useState(false);
   const [reference, setReference] = useState(demoImage);
   const [notice, setNotice] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   const camera = cameras.find((item) => item.camera_id === cameraId);
+
+  useEffect(() => {
+    if (cameras.length === 0) {
+      setDrawings([]);
+      return;
+    }
+
+    if (
+      !cameraId ||
+      !cameras.some((item) => item.camera_id === cameraId)
+    ) {
+      setCameraId(cameras[0].camera_id);
+    }
+  }, [cameras, cameraId]);
 
   useEffect(() => {
     if (cameraId) {
@@ -55,23 +150,86 @@ export default function ZoneEditor() {
   }, [cameraId, setSearchParams]);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(
-        `visionops-drawings-${cameraId}`,
-      );
+    if (!cameraId) return;
 
-      setDrawings(stored ? JSON.parse(stored) : []);
-    } catch {
-      setDrawings([]);
-    }
+    let cancelled = false;
+    let objectUrl: string | null = null;
 
     setDraft([]);
     setSaved(false);
-  }, [cameraId]);
+    setNotice('');
+    setIsLoading(true);
 
-  function canvasClick(
-    event: React.MouseEvent<HTMLDivElement>,
-  ) {
+    async function load() {
+      try {
+        const [zones, lines] = await Promise.all([
+          fetchZones(),
+          fetchLines(),
+        ]);
+
+        if (cancelled) return;
+
+        setDrawings([
+          ...zones
+            .filter((zone) => zone.camera_id === cameraId)
+            .map(zoneToDrawing)
+            .filter(isDrawing),
+          ...lines
+            .filter((line) => line.camera_id === cameraId)
+            .map(lineToDrawing)
+            .filter(isDrawing),
+        ]);
+      } catch (error) {
+        if (!cancelled) {
+          setNotice(
+            error instanceof Error
+              ? error.message
+              : 'Could not load zones and lines.',
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+
+      const selected = cameras.find(
+        (item) => item.camera_id === cameraId,
+      );
+
+      if (selected?.reference_image) {
+        try {
+          const url = await fetchReferenceImage(cameraId);
+
+          if (cancelled) {
+            URL.revokeObjectURL(url);
+            return;
+          }
+
+          objectUrl = url;
+          setReference(url);
+        } catch {
+          if (!cancelled) {
+            setReference(demoImage);
+          }
+        }
+      } else if (!cancelled) {
+        setReference(demoImage);
+      }
+    }
+
+    void load();
+
+    return () => {
+      cancelled = true;
+
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [cameraId, cameras]);
+
+  function canvasClick(event: MouseEvent<HTMLDivElement>) {
     if (tool === 'select') return;
 
     const rect = event.currentTarget.getBoundingClientRect();
@@ -99,8 +257,14 @@ export default function ZoneEditor() {
   }
 
   function finishDrawing() {
-    if (draft.length < 2) {
-      setNotice('Add at least two points before finishing.');
+    const minimum = tool === 'zone' ? 3 : 2;
+
+    if (draft.length < minimum) {
+      setNotice(
+        tool === 'zone'
+          ? 'A zone needs at least three points.'
+          : 'A line needs at least two points.',
+      );
       return;
     }
 
@@ -114,29 +278,141 @@ export default function ZoneEditor() {
     setDrawings((items) => [...items, newDrawing]);
     setDraft([]);
     setSaved(false);
-    setNotice('Shape added to the canvas.');
+    setNotice('Shape added. Save to send it to the server.');
   }
 
-  function saveDrawing() {
-    localStorage.setItem(
-      `visionops-drawings-${cameraId}`,
-      JSON.stringify(drawings),
-    );
+  async function persistDrawing(
+    drawing: Drawing,
+  ): Promise<Drawing> {
+    const body = {
+      name: drawing.label,
+      geometry: pointsToGeometry(drawing.points),
+      rule_type:
+        drawing.type === 'Zone' ? 'zone_entry' : 'line_crossing',
+    };
 
-    setSaved(true);
-    setNotice('Draft saved in this browser.');
+    if (drawing.type === 'Zone') {
+      if (drawing.remoteId) {
+        const updated = await putJson<ZoneRecord>(
+          `/zones/${drawing.remoteId}`,
+          body,
+        );
+
+        return { ...drawing, remoteId: updated.zone_id };
+      }
+
+      const created = await postJson<ZoneRecord>('/zones', {
+        ...body,
+        camera_id: cameraId,
+        enabled: true,
+      });
+
+      return { ...drawing, remoteId: created.zone_id };
+    }
+
+    if (drawing.remoteId) {
+      const updated = await putJson<LineRecord>(
+        `/lines/${drawing.remoteId}`,
+        body,
+      );
+
+      return { ...drawing, remoteId: updated.line_id };
+    }
+
+    const created = await postJson<LineRecord>('/lines', {
+      ...body,
+      camera_id: cameraId,
+      enabled: true,
+    });
+
+    return { ...drawing, remoteId: created.line_id };
   }
 
-  function clearAll() {
-    setDrawings([]);
-    setDraft([]);
+  async function saveDrawing() {
+    if (!cameraId) {
+      setNotice('Select a camera before saving.');
+      return;
+    }
+
+    setIsSaving(true);
     setSaved(false);
 
-    localStorage.removeItem(
-      `visionops-drawings-${cameraId}`,
+    try {
+      const persisted: Drawing[] = [];
+
+      for (const drawing of drawings) {
+        persisted.push(await persistDrawing(drawing));
+      }
+
+      setDrawings(persisted);
+      setSaved(true);
+      setNotice('Zones and lines saved to the server.');
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : 'Could not save the shapes.',
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function removeDrawing(drawing: Drawing) {
+    try {
+      if (drawing.remoteId) {
+        await deleteResource(
+          drawing.type === 'Zone'
+            ? `/zones/${drawing.remoteId}`
+            : `/lines/${drawing.remoteId}`,
+        );
+      }
+
+      setDrawings((items) =>
+        items.filter((item) => item.id !== drawing.id),
+      );
+      setSaved(false);
+      setNotice('Shape removed.');
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : 'Could not delete the shape.',
+      );
+    }
+  }
+
+  async function clearAll() {
+    if (drawings.length === 0) return;
+
+    const confirmed = window.confirm(
+      'Delete every zone and line for this camera?',
     );
 
-    setNotice('Canvas cleared.');
+    if (!confirmed) return;
+
+    try {
+      for (const drawing of drawings) {
+        if (drawing.remoteId) {
+          await deleteResource(
+            drawing.type === 'Zone'
+              ? `/zones/${drawing.remoteId}`
+              : `/lines/${drawing.remoteId}`,
+          );
+        }
+      }
+
+      setDrawings([]);
+      setDraft([]);
+      setSaved(false);
+      setNotice('Canvas cleared.');
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : 'Could not clear the shapes.',
+      );
+    }
   }
 
   function uploadImage(file?: File) {
@@ -148,10 +424,7 @@ export default function ZoneEditor() {
     }
 
     setReference(URL.createObjectURL(file));
-    setDraft([]);
-    setDrawings([]);
-    setSaved(false);
-    setNotice('Reference image loaded.');
+    setNotice('Preview updated. Saved zones still use the server image.');
   }
 
   return (
@@ -166,9 +439,17 @@ export default function ZoneEditor() {
           </p>
         </div>
 
-        <button className="primary-button" onClick={saveDrawing}>
+        <button
+          className="primary-button"
+          onClick={() => void saveDrawing()}
+          disabled={isSaving || !cameraId}
+        >
           <Save size={17} />
-          {saved ? 'Saved' : 'Save draft'}
+          {isSaving
+            ? 'Saving...'
+            : saved
+              ? 'Saved'
+              : 'Save to server'}
         </button>
       </div>
 
@@ -178,13 +459,14 @@ export default function ZoneEditor() {
 
           <select
             value={cameraId}
-            onChange={(event) => {
-              setCameraId(event.target.value);
-              setReference(demoImage);
-            }}
+            onChange={(event) => setCameraId(event.target.value)}
           >
+            {cameras.length === 0 && (
+              <option value="">No cameras configured</option>
+            )}
+
             {cameras.map((item) => (
-              <option value={item.id} key={item.id}>
+              <option value={item.camera_id} key={item.camera_id}>
                 {item.name}
               </option>
             ))}
@@ -221,7 +503,9 @@ export default function ZoneEditor() {
 
         <button
           className="tool-icon-button"
-          onClick={() => setDraft((points) => points.slice(0, -1))}
+          onClick={() =>
+            setDraft((points) => points.slice(0, -1))
+          }
           title="Undo last point"
         >
           <RotateCcw size={16} />
@@ -229,7 +513,7 @@ export default function ZoneEditor() {
 
         <button
           className="tool-icon-button"
-          onClick={clearAll}
+          onClick={() => void clearAll()}
           title="Clear canvas"
         >
           <Eraser size={16} />
@@ -325,29 +609,38 @@ export default function ZoneEditor() {
               )}
             </svg>
 
-            {drawings.length === 0 && draft.length === 0 && (
-              <div className="canvas-empty-hint">
-                <MousePointer2 size={23} />
-                <b>Start defining your monitoring area</b>
-                <span>
-                  Select Zone or Line, then click on the image
-                  to add points.
-                </span>
-              </div>
-            )}
+            {!isLoading &&
+              drawings.length === 0 &&
+              draft.length === 0 && (
+                <div className="canvas-empty-hint">
+                  <MousePointer2 size={23} />
+                  <b>Start defining your monitoring area</b>
+                  <span>
+                    Select Zone or Line, then click on the image
+                    to add points.
+                  </span>
+                </div>
+              )}
 
             <div className="canvas-coordinates">
-              {tool.toUpperCase()} DRAW MODE · {drawings.length} SHAPES
+              {tool.toUpperCase()} DRAW MODE · {drawings.length}{' '}
+              SHAPES
             </div>
           </div>
 
           <div className="canvas-footer">
-            <span>Click to add points · Finish shape to complete</span>
-            <span>Reference preview · Demo</span>
+            <span>
+              Click to add points · Finish shape to complete
+            </span>
+            <span>
+              {isLoading ? 'Loading saved shapes...' : 'Reference preview'}
+            </span>
           </div>
 
           {notice && (
-            <div className={`editor-notice ${saved ? 'success' : ''}`}>
+            <div
+              className={`editor-notice ${saved ? 'success' : ''}`}
+            >
               {saved && <Check size={15} />}
               {notice}
             </div>
@@ -417,7 +710,10 @@ export default function ZoneEditor() {
               <p>{drawings.length} shapes</p>
             </div>
 
-            <button onClick={clearAll} aria-label="Delete all shapes">
+            <button
+              onClick={() => void clearAll()}
+              aria-label="Delete all shapes"
+            >
               <Trash2 size={15} />
             </button>
           </div>
@@ -433,12 +729,7 @@ export default function ZoneEditor() {
                 </div>
 
                 <button
-                  onClick={() => {
-                    setDrawings((items) =>
-                      items.filter((item) => item.id !== drawing.id),
-                    );
-                    setSaved(false);
-                  }}
+                  onClick={() => void removeDrawing(drawing)}
                   aria-label={`Delete ${drawing.label}`}
                 >
                   <Trash2 size={14} />

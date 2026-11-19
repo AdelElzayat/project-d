@@ -28,7 +28,7 @@ def seed() -> None:
             admin = User(
                 username="admin",
                 email="admin@example.com",
-                password_hash=PasswordHasher().hash("change-me"),
+                password_hash=PasswordHasher().hash("admin1234"),
                 role="admin",
             )
             session.add(admin)

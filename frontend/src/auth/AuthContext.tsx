@@ -1,15 +1,27 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useState,
   type ReactNode,
 } from 'react';
 
-import { login } from '../Services/api';
+import {
+  clearTokens,
+  hasSession,
+  login as apiLogin,
+  NetworkError,
+  onUnauthorized,
+  storeTokens,
+} from '../Services/api';
+
+export type LoginResult =
+  | { success: true }
+  | { success: false; error: string };
 
 type AuthContextType = {
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<boolean>;
+  login: (username: string, password: string) => Promise<LoginResult>;
   logout: () => void;
 };
 
@@ -21,26 +33,52 @@ export function AuthProvider({
   children: ReactNode;
 }) {
   const [isAuthenticated, setIsAuthenticated] = useState(
-    () => localStorage.getItem('visionops-auth') === 'true',
+    () =>
+      localStorage.getItem('visionops-auth') === 'true' &&
+      hasSession(),
   );
 
-  async function login(email: string, password: string) {
-    if (!email.trim() || !password.trim()) return false;
+  useEffect(
+    () =>
+      onUnauthorized(() => {
+        localStorage.removeItem('visionops-auth');
+        setIsAuthenticated(false);
+      }),
+    [],
+  );
+
+  async function login(username: string, password: string): Promise<LoginResult> {
+    if (!username.trim() || !password.trim()) {
+      return {
+        success: false,
+        error: 'Enter both your username and password.',
+      };
+    }
 
     try {
-      const result = await login(email, password);
+      const tokens = await apiLogin(username.trim(), password);
+      storeTokens(tokens);
       localStorage.setItem('visionops-auth', 'true');
-      localStorage.setItem('visionops-auth-token', result.access_token);
       setIsAuthenticated(true);
-      return true;
-    } catch {
-      return false;
+      return { success: true };
+    } catch (error) {
+      if (error instanceof NetworkError) {
+        return { success: false, error: error.message };
+      }
+
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Login failed. Please try again.',
+      };
     }
   }
 
   function logout() {
+    clearTokens();
     localStorage.removeItem('visionops-auth');
-    localStorage.removeItem('visionops-auth-token');
     setIsAuthenticated(false);
   }
 
@@ -57,7 +95,9 @@ export function useAuth() {
   const context = useContext(AuthContext);
 
   if (!context) {
-    throw new Error('useAuth must be used inside AuthProvider');
+    throw new Error(
+      'useAuth must be used inside AuthProvider',
+    );
   }
 
   return context;

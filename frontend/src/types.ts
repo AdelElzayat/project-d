@@ -2,10 +2,10 @@ export type Camera = {
   camera_id: string;
   user_id: string;
   name: string;
-  location: string;
-  stream_url: string;
-  reference_image?: string;
-  status: 'Online' | 'Offline';
+  location: string | null;
+  stream_url: string | null;
+  reference_image?: string | null;
+  status: 'online' | 'offline';
   created_at?: string;
   updated_at?: string;
 };
@@ -18,4 +18,5 @@ export type Drawing = {
     y: number;
   }[];
   label: string;
+  remoteId?: string;
 };

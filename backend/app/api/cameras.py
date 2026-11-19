@@ -15,6 +15,8 @@ router = APIRouter()
 REFERENCE_IMAGE_DIR = (
     Path(__file__).resolve().parents[2] / "static" / "reference_images"
 )
+ALLOWED_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+ALLOWED_STATUSES = {"online", "offline"}
 
 
 def _camera_out(camera: Camera) -> dict:
@@ -38,6 +40,47 @@ def _form_field(form, name: str) -> str | None:
     return str(value)
 
 
+def _form_status(form) -> str | None:
+    value = _form_field(form, "status")
+    if value is None:
+        return None
+    normalized = value.strip().lower()
+    if normalized not in ALLOWED_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="status must be 'online' or 'offline'",
+        )
+    return normalized
+
+
+def _reference_suffix(upload: UploadFile) -> str:
+    suffix = Path(upload.filename or "").suffix.lower()
+    if suffix not in ALLOWED_IMAGE_SUFFIXES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported reference image type",
+        )
+    return suffix
+
+
+def _store_reference_image(
+    camera: Camera, upload: UploadFile, suffix: str
+) -> None:
+    REFERENCE_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    file_path = REFERENCE_IMAGE_DIR / f"{camera.camera_id}{suffix}"
+    previous = Path(camera.reference_image) if camera.reference_image else None
+    with file_path.open("wb") as buffer:
+        shutil.copyfileobj(upload.file, buffer)
+    if (
+        previous is not None
+        and previous != file_path
+        and previous.parent == REFERENCE_IMAGE_DIR
+        and previous.exists()
+    ):
+        previous.unlink()
+    camera.reference_image = str(file_path)
+
+
 @router.get("/cameras")
 def list_cameras(db: SessionDep, current_user: CurrentUser):
     cameras = camera_repo.list_cameras(db)
@@ -53,7 +96,13 @@ async def create_camera(request: Request, db: SessionDep, current_user: AdminOrO
     location = _form_field(form, "location")
     stream_url = _form_field(form, "stream_url")
     credentials = _form_field(form, "credentials")
+    camera_status = _form_status(form)
     reference_image = form.get("reference_image")
+    suffix = (
+        _reference_suffix(reference_image)
+        if isinstance(reference_image, UploadFile)
+        else None
+    )
 
     camera_data = {
         "user_id": current_user.user_id,
@@ -62,13 +111,11 @@ async def create_camera(request: Request, db: SessionDep, current_user: AdminOrO
         "stream_url": stream_url,
         "credentials_enc": encrypt_credential(credentials) if credentials else None,
     }
+    if camera_status is not None:
+        camera_data["status"] = camera_status
     camera = camera_repo.create_camera(db, camera_data)
-    if isinstance(reference_image, UploadFile):
-        REFERENCE_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
-        file_path = REFERENCE_IMAGE_DIR / f"{camera.camera_id}_{reference_image.filename}"
-        with file_path.open("wb") as buffer:
-            shutil.copyfileobj(reference_image.file, buffer)
-        camera.reference_image = str(file_path)
+    if isinstance(reference_image, UploadFile) and suffix is not None:
+        _store_reference_image(camera, reference_image, suffix)
         db.commit()
         db.refresh(camera)
     return _camera_out(camera)
@@ -92,7 +139,13 @@ async def update_camera(request: Request, camera_id: str, db: SessionDep, curren
     location = _form_field(form, "location")
     stream_url = _form_field(form, "stream_url")
     credentials = _form_field(form, "credentials")
+    camera_status = _form_status(form)
     reference_image = form.get("reference_image")
+    suffix = (
+        _reference_suffix(reference_image)
+        if isinstance(reference_image, UploadFile)
+        else None
+    )
     if name is not None:
         camera.name = name
     if location is not None:
@@ -101,12 +154,10 @@ async def update_camera(request: Request, camera_id: str, db: SessionDep, curren
         camera.stream_url = stream_url
     if credentials is not None:
         camera.credentials_enc = encrypt_credential(credentials)
-    if isinstance(reference_image, UploadFile):
-        REFERENCE_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
-        file_path = REFERENCE_IMAGE_DIR / f"{camera.camera_id}_{reference_image.filename}"
-        with file_path.open("wb") as buffer:
-            shutil.copyfileobj(reference_image.file, buffer)
-        camera.reference_image = str(file_path)
+    if camera_status is not None:
+        camera.status = camera_status
+    if isinstance(reference_image, UploadFile) and suffix is not None:
+        _store_reference_image(camera, reference_image, suffix)
     db.commit()
     db.refresh(camera)
     return _camera_out(camera)

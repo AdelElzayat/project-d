@@ -1,86 +1,145 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useState,
   type ReactNode,
 } from 'react';
 
-import { fetchCameras } from '../Services/api';
+import { useAuth } from '../auth/AuthContext';
+import {
+  deleteResource,
+  fetchCameras,
+  postForm,
+  putForm,
+} from '../Services/api';
 import type { Camera } from '../types';
 
-const initialCameras: Camera[] = []
+export type CameraInput = {
+  name: string;
+  stream_url: string;
+  location: string;
+  status: 'online' | 'offline';
+  credentials?: string;
+  reference_image?: File | null;
+};
 
 type CameraContextType = {
   cameras: Camera[];
   isLoading: boolean;
   error: string | null;
-  addCamera: (camera: Omit<Camera, 'camera_id' | 'created_at' | 'updated_at'>) => Promise<void>;
-  updateCamera: (camera: Camera) => Promise<void>;
+  addCamera: (camera: CameraInput) => Promise<void>;
+  updateCamera: (cameraId: string, camera: CameraInput) => Promise<void>;
   deleteCamera: (id: string) => Promise<void>;
 };
 
 const CameraContext =
   createContext<CameraContextType | null>(null);
 
+function toFormData(camera: CameraInput): FormData {
+  const form = new FormData();
+
+  form.append('name', camera.name);
+
+  if (camera.location) {
+    form.append('location', camera.location);
+  }
+
+  if (camera.stream_url) {
+    form.append('stream_url', camera.stream_url);
+  }
+
+  form.append('status', camera.status);
+
+  if (camera.credentials) {
+    form.append('credentials', camera.credentials);
+  }
+
+  if (camera.reference_image) {
+    form.append('reference_image', camera.reference_image);
+  }
+
+  return form;
+}
+
 export function CameraProvider({
   children,
 }: {
   children: ReactNode;
 }) {
+  const { isAuthenticated } = useAuth();
   const [cameras, setCameras] = useState<Camera[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  async function loadCameras() {
-    try {
-      setIsLoading(true);
-      setError(null);
-      const data = await fetchCameras();
-      const list = (data as { cameras?: Camera[] }).cameras;
-      if (Array.isArray(list)) {
-        setCameras(list);
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      if (!isAuthenticated) {
+        setCameras([]);
+        setError(null);
+        setIsLoading(false);
+        return;
       }
-    } catch (fetchError) {
-      setError(fetchError instanceof Error ? fetchError.message : 'Request failed');
-    } finally {
-      setIsLoading(false);
+
+      try {
+        setIsLoading(true);
+        setError(null);
+        const list = await fetchCameras();
+
+        if (!cancelled) {
+          setCameras(list);
+        }
+      } catch (fetchError) {
+        if (!cancelled) {
+          setError(
+            fetchError instanceof Error
+              ? fetchError.message
+              : 'Request failed',
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
     }
+
+    void load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
+
+  async function addCamera(camera: CameraInput) {
+    const created = await postForm<Camera>(
+      '/cameras',
+      toFormData(camera),
+    );
+
+    setCameras((previous) => [...previous, created]);
   }
 
-  async function addCamera(camera: Omit<Camera, 'camera_id' | 'created_at' | 'updated_at'>) {
-    const response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'}/cameras`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(camera),
-    });
-    if (!response.ok) {
-      throw new Error(`Failed to add camera: ${response.status}`);
-    }
-    const newCamera = await response.json();
-    setCameras((prev) => [...prev, newCamera as Camera]);
-  }
+  async function updateCamera(cameraId: string, camera: CameraInput) {
+    const updated = await putForm<Camera>(
+      `/cameras/${cameraId}`,
+      toFormData(camera),
+    );
 
-  async function updateCamera(updated: Camera) {
-    const response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'}/cameras/${updated.camera_id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updated),
-    });
-    if (!response.ok) {
-      throw new Error(`Failed to update camera: ${response.status}`);
-    }
-    const updatedCamera = await response.json();
-    setCameras((prev) => prev.map((c) => (c.camera_id === updated.camera_id ? updatedCamera as Camera : c)));
+    setCameras((previous) =>
+      previous.map((item) =>
+        item.camera_id === cameraId ? updated : item,
+      ),
+    );
   }
 
   async function deleteCamera(id: string) {
-    const response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'}/cameras/${id}`, {
-      method: 'DELETE',
-    });
-    if (!response.ok) {
-      throw new Error(`Failed to delete camera: ${response.status}`);
-    }
-    setCameras((prev) => prev.filter((c) => c.camera_id !== id));
+    await deleteResource(`/cameras/${id}`);
+    setCameras((previous) =>
+      previous.filter((item) => item.camera_id !== id),
+    );
   }
 
   return (

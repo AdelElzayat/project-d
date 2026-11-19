@@ -1,4 +1,4 @@
-﻿import { useState, type FormEvent } from 'react';
+﻿import { useRef, useState, type FormEvent } from 'react';
 
 import {
   Camera as CameraIcon,
@@ -11,20 +11,34 @@ import {
   X,
 } from 'lucide-react';
 
-import { useCameras } from '../state/CameraContext';
+import { useCameras, type CameraInput } from '../state/CameraContext';
 import type { Camera } from '../types';
 
-const emptyForm = {
-  name: '',
-  source: '',
-  location: '',
-  status: 'Online' as Camera['status'],
+type CameraForm = {
+  name: string;
+  stream_url: string;
+  location: string;
+  status: 'online' | 'offline';
+  credentials: string;
 };
+
+const emptyForm: CameraForm = {
+  name: '',
+  stream_url: '',
+  location: '',
+  status: 'online',
+  credentials: '',
+};
+
+function statusLabel(status: string): string {
+  return status.toLowerCase() === 'online' ? 'Online' : 'Offline';
+}
 
 export default function Cameras() {
   const {
     cameras,
     isLoading,
+    error: loadError,
     addCamera,
     updateCamera,
     deleteCamera,
@@ -33,59 +47,91 @@ export default function Cameras() {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<Camera | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState(emptyForm);
-  const [error, setError] = useState('');
+  const [form, setForm] = useState<CameraForm>(emptyForm);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [formError, setFormError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const imageInput = useRef<HTMLInputElement>(null);
 
   const filtered = cameras.filter((camera) =>
-    `${camera.name} ${camera.location} ${camera.stream_url}`.toLowerCase()
+    `${camera.name} ${camera.location ?? ''} ${camera.stream_url ?? ''}`
+      .toLowerCase()
       .includes(query.toLowerCase()),
   );
 
+  function resetForm() {
+    setForm(emptyForm);
+    setImageFile(null);
+    setFormError('');
+
+    if (imageInput.current) {
+      imageInput.current.value = '';
+    }
+  }
+
   function openAdd() {
     setEditing(null);
-    setForm(emptyForm);
-    setError('');
+    resetForm();
     setShowForm(true);
   }
 
   function openEdit(camera: Camera) {
     setEditing(camera);
-
     setForm({
       name: camera.name,
-      stream_url: camera.stream_url,
-      location: camera.location,
-      status: camera.status,
+      stream_url: camera.stream_url ?? '',
+      location: camera.location ?? '',
+      status: camera.status.toLowerCase() === 'online' ? 'online' : 'offline',
+      credentials: '',
     });
+    setImageFile(null);
+    setFormError('');
 
-    setError('');
+    if (imageInput.current) {
+      imageInput.current.value = '';
+    }
+
     setShowForm(true);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!form.name.trim() || !form.source.trim()) {
-      setError('Camera name and video source are required.');
+    if (!form.name.trim() || !form.stream_url.trim()) {
+      setFormError('Camera name and video source are required.');
       return;
     }
 
-    if (editing) {
-      await updateCamera({
-        ...editing,
-        ...form,
-        camera_id: editing.camera_id,
-      });
-    } else {
-      await addCamera({
-        ...form,
-        camera_id: crypto.randomUUID(),
-        status: 'Online',
-        stream_url: form.source,
-      });
-    }
+    const payload: CameraInput = {
+      name: form.name.trim(),
+      stream_url: form.stream_url.trim(),
+      location: form.location.trim(),
+      status: form.status,
+      credentials: form.credentials.trim() || undefined,
+      reference_image: imageFile,
+    };
 
-    setShowForm(false);
+    setIsSaving(true);
+    setFormError('');
+
+    try {
+      if (editing) {
+        await updateCamera(editing.camera_id, payload);
+      } else {
+        await addCamera(payload);
+      }
+
+      setShowForm(false);
+      resetForm();
+    } catch (saveError) {
+      setFormError(
+        saveError instanceof Error
+          ? saveError.message
+          : 'Could not save the camera.',
+      );
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   async function handleDelete(camera: Camera) {
@@ -93,8 +139,16 @@ export default function Cameras() {
       `Delete "${camera.name}"?`,
     );
 
-    if (confirmed) {
+    if (!confirmed) return;
+
+    try {
       await deleteCamera(camera.camera_id);
+    } catch (deleteError) {
+      window.alert(
+        deleteError instanceof Error
+          ? deleteError.message
+          : 'Could not delete the camera.',
+      );
     }
   }
 
@@ -131,6 +185,8 @@ export default function Cameras() {
         </span>
       </div>
 
+      {loadError && <p className="form-error">{loadError}</p>}
+
       <div className="camera-table-wrap">
         <table className="camera-table">
           <thead>
@@ -144,7 +200,17 @@ export default function Cameras() {
           </thead>
 
           <tbody>
-            {cameras.map((camera) => (
+            {isLoading && (
+              <tr>
+                <td colSpan={5}>
+                  <div className="table-empty">
+                    <span>Loading cameras...</span>
+                  </div>
+                </td>
+              </tr>
+            )}
+
+            {filtered.map((camera) => (
               <tr key={camera.camera_id}>
                 <td>
                   <div className="table-camera">
@@ -162,8 +228,8 @@ export default function Cameras() {
                 <td>
                   <div className="source-cell">
                     <Video size={15} />
-                    <span title={camera.stream_url}>
-                      {camera.stream_url}
+                    <span title={camera.stream_url ?? undefined}>
+                      {camera.stream_url || 'Not set'}
                     </span>
                   </div>
                 </td>
@@ -180,7 +246,7 @@ export default function Cameras() {
                     className={`status-pill ${camera.status.toLowerCase()}`}
                   >
                     <i />
-                    {camera.status}
+                    {statusLabel(camera.status)}
                   </span>
                 </td>
 
@@ -195,7 +261,7 @@ export default function Cameras() {
 
                     <button
                       className="danger-action"
-                      onClick={() => handleDelete(camera)}
+                      onClick={() => void handleDelete(camera)}
                       aria-label="Delete camera"
                     >
                       <Trash2 size={16} />
@@ -205,7 +271,7 @@ export default function Cameras() {
               </tr>
             ))}
 
-            {filtered.length === 0 && (
+            {!isLoading && filtered.length === 0 && (
               <tr>
                 <td colSpan={5}>
                   <div className="table-empty">
@@ -278,9 +344,9 @@ export default function Cameras() {
               <label>
                 Video source URL *
                 <input
-                  value={form.source}
+                  value={form.stream_url}
                   onChange={(event) =>
-                    setForm({ ...form, source: event.target.value })
+                    setForm({ ...form, stream_url: event.target.value })
                   }
                   placeholder="rtsp://192.168.1.10:554/stream"
                   required
@@ -308,16 +374,48 @@ export default function Cameras() {
                   onChange={(event) =>
                     setForm({
                       ...form,
-                      status: event.target.value as Camera['status'],
+                      status: event.target.value as CameraForm['status'],
                     })
                   }
                 >
-                  <option value="Online">Online</option>
-                  <option value="Offline">Offline</option>
+                  <option value="online">Online</option>
+                  <option value="offline">Offline</option>
                 </select>
               </label>
 
-              {error && <p className="form-error">{error}</p>}
+              <label>
+                Camera credentials
+                <input
+                  type="password"
+                  value={form.credentials}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      credentials: event.target.value,
+                    })
+                  }
+                  placeholder={
+                    editing
+                      ? 'Leave blank to keep the stored credentials'
+                      : 'username:password (optional)'
+                  }
+                  autoComplete="new-password"
+                />
+              </label>
+
+              <label>
+                Reference image
+                <input
+                  ref={imageInput}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/bmp"
+                  onChange={(event) =>
+                    setImageFile(event.target.files?.[0] ?? null)
+                  }
+                />
+              </label>
+
+              {formError && <p className="form-error">{formError}</p>}
 
               <div className="modal-actions">
                 <button
@@ -328,8 +426,16 @@ export default function Cameras() {
                   Cancel
                 </button>
 
-                <button type="submit" className="primary-button">
-                  {editing ? 'Save changes' : 'Add camera'}
+                <button
+                  type="submit"
+                  className="primary-button"
+                  disabled={isSaving}
+                >
+                  {isSaving
+                    ? 'Saving...'
+                    : editing
+                      ? 'Save changes'
+                      : 'Add camera'}
                 </button>
               </div>
             </form>
@@ -339,8 +445,3 @@ export default function Cameras() {
     </div>
   );
 }
-
-
-
-
-

@@ -14,7 +14,7 @@ export default function Dashboard() {
   const { cameras } = useCameras();
 
   const online = cameras.filter(
-    (camera) => camera.status === 'Online',
+    (camera) => camera.status === 'online',
   ).length;
 
   return (
@@ -99,7 +99,7 @@ export default function Dashboard() {
               <span className="camera-live">
                 <i
                   className={
-                    camera.status === 'Online' ? '' : 'offline'
+                    camera.status === 'online' ? '' : 'offline'
                   }
                 />
                 {camera.status.toUpperCase()}
@@ -131,12 +131,12 @@ export default function Dashboard() {
               <span>
                 <span
                   className={`tiny-status ${
-                    camera.status === 'Online'
+                    camera.status === 'online'
                       ? 'online'
                       : 'offline'
                   }`}
                 />
-                {camera.status}
+                {camera.status === 'online' ? 'Online' : 'Offline'}
               </span>
 
               <span>Video source</span>
