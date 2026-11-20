@@ -1,6 +1,7 @@
 """Publish worker tracks, counts, and events to Redis."""
 
 import json
+from collections.abc import Sequence
 from datetime import datetime, timezone
 
 from redis import Redis
@@ -9,6 +10,13 @@ from redis.retry import Retry
 
 from contracts.analytics import AnalyticsResult
 from contracts.tracking import FrameResult
+from contracts.zone_events import Alert
+
+HEARTBEAT_TTL_SECONDS = 15
+
+
+def heartbeat_key(camera_id: str) -> str:
+    return f"worker:heartbeat:{camera_id}"
 
 
 def build_tracking_message(result: FrameResult) -> dict[str, object]:
@@ -49,7 +57,13 @@ class RedisPublisher:
         encoded_message = json.dumps(message, allow_nan=False)
         return self._client.publish(self.channel, encoded_message)
 
-    def publish_frame(self, result: FrameResult, analytics: AnalyticsResult) -> None:
+    def publish_frame(
+        self,
+        result: FrameResult,
+        analytics: AnalyticsResult,
+        *,
+        alerts: Sequence[Alert] = (),
+    ) -> None:
         """Publish one frame's tracks, counts, and analytics events."""
         current = analytics.current_counts
         vehicle_classes = (1, 2, 3, 5, 7)
@@ -70,10 +84,33 @@ class RedisPublisher:
 
         messages = [build_tracking_message(result), counts_message]
         messages.extend(event.model_dump(mode="json") for event in analytics.events)
+        messages.extend(alert.model_dump(mode="json") for alert in alerts)
 
         with self._client.pipeline(transaction=False) as pipeline:
             for message in messages:
                 pipeline.publish(self.channel, json.dumps(message, allow_nan=False))
+            pipeline.execute()
+
+    def publish_status(self, camera_id: str, event_type: str, **details: object) -> None:
+        message = {
+            "type": "camera_status",
+            "camera_id": camera_id,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "payload": {"event_type": event_type, **details},
+        }
+        self._client.publish(self.channel, json.dumps(message, allow_nan=False))
+
+    def publish_heartbeat(self, camera_id: str, **details: object) -> None:
+        message = {
+            "type": "heartbeat",
+            "camera_id": camera_id,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "payload": details,
+        }
+        encoded = json.dumps(message, allow_nan=False)
+        with self._client.pipeline(transaction=False) as pipeline:
+            pipeline.set(heartbeat_key(camera_id), encoded, ex=HEARTBEAT_TTL_SECONDS)
+            pipeline.publish(self.channel, encoded)
             pipeline.execute()
 
     def close(self) -> None:

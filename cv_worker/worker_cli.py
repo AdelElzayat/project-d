@@ -98,6 +98,12 @@ def build_parser(
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8001)
     parser.add_argument(
+        "--frame-queue-size",
+        type=int,
+        default=2,
+        help="Maximum buffered frames. The oldest frame drops when the queue fills.",
+    )
+    parser.add_argument(
         "--show",
         action="store_true",
         help="Also show the OpenCV preview window.",
