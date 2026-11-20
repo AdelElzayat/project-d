@@ -1,12 +1,12 @@
 ﻿"""Run a camera pipeline, publish analytics, and serve annotated MJPEG."""
 
 import logging
-import math
 import os
 import time
 import webbrowser
 from argparse import BooleanOptionalAction, Namespace
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 
 import cv2
@@ -15,6 +15,8 @@ from redis.exceptions import RedisError
 from contracts.analytics import AnalyticsResult
 from contracts.tracking import FrameResult
 from cv_worker.camera_config import CameraConfig, load_camera_config
+from cv_worker.demo_alerts import DemoRestrictedZoneAlerts, demo_zone
+from cv_worker.frame_capture import FrameCapture
 from cv_worker.mjpeg_server import MJPEGServer
 from cv_worker.redis_publisher import RedisPublisher
 from cv_worker.week2_tracking_demo import draw_tracks
@@ -25,8 +27,8 @@ from cvcore.tracking.bytetrack import ByteTracker
 from cvcore.tracking.trajectory import TrajectoryHistory
 
 logger = logging.getLogger(__name__)
-SOURCE_RETRY_SECONDS = 2
 FPS_LOG_INTERVAL = 5
+HEARTBEAT_INTERVAL = 2.0
 
 
 def resolve_device(value: str) -> str:
@@ -130,44 +132,6 @@ def draw_analytics(
     return frame
 
 
-def playback_frames(source: str | int, *, camera_id: str, loop: bool, retry: bool):
-    """Yield each frame, its source FPS, and whether it starts a new pass."""
-    while True:
-        capture = cv2.VideoCapture()
-        read_frame = False
-
-        try:
-            if capture.open(source):
-                fps = capture.get(cv2.CAP_PROP_FPS)
-                if not math.isfinite(fps) or fps <= 0:
-                    fps = 30.0
-
-                while True:
-                    success, frame = capture.read()
-                    if not success:
-                        break
-                    new_pass = not read_frame
-                    read_frame = True
-                    yield frame, fps, new_pass
-        except cv2.error:
-            if not retry:
-                raise
-        finally:
-            capture.release()
-
-        if loop and read_frame:
-            continue
-        if not retry:
-            return
-
-        logger.warning(
-            "Camera %s source unavailable. Retrying in %s s.",
-            camera_id,
-            SOURCE_RETRY_SECONDS,
-        )
-        time.sleep(SOURCE_RETRY_SECONDS)
-
-
 def run_worker(
     args: Namespace,
     source: str | int,
@@ -178,23 +142,47 @@ def run_worker(
 ) -> None:
     window_name = "CV worker"
     processed_frames = 0
-    source_time = 0.0
-    pass_start_time = 0.0
+    last_frame_at = None
+    queue_delay_ms = None
+    frame_latency_ms = None
+    detection_ok = None
     last_track_id = 0
     id_offset = 0
     active_size = None
+    active_pass = None
     user_stopped = False
+    demo_bounds = getattr(args, "demo_restricted_zone", None)
+    demo = DemoRestrictedZoneAlerts() if demo_bounds else None
+    if demo_bounds:
+        zone = demo_zone(args.camera_id, demo_bounds)
+        config = CameraConfig(
+            source=config.source,
+            rules=[*config.rules, zone],
+            percent_rule_ids=config.percent_rule_ids | {zone.zone_id},
+        )
+        logger.info("Camera %s has the temporary restricted-zone demo enabled.", args.camera_id)
 
     with closing(RedisPublisher(redis_url=args.redis_url)) as publisher:
         publisher.ping()
         logger.info("Redis connected on channel %s.", publisher.channel)
 
-        detector = YOLODetector(
-            model=args.model,
-            confidence=args.confidence,
-            classes=args.classes,
-            device=resolve_device(args.device),
-        )
+        def report_status(event_type: str, **details: object) -> None:
+            logger.info("Camera %s | %s | %s", args.camera_id, event_type, details)
+            try:
+                publisher.publish_status(args.camera_id, event_type, **details)
+            except RedisError:
+                logger.warning("Could not publish %s for camera %s.", event_type, args.camera_id)
+
+        try:
+            detector = YOLODetector(
+                model=args.model,
+                confidence=args.confidence,
+                classes=args.classes,
+                device=resolve_device(args.device),
+            )
+        except Exception as error:
+            report_status("detection_failure", phase="initialization", error=type(error).__name__)
+            raise RuntimeError(f"Could not initialize the detector: {error}") from error
         trajectories = TrajectoryHistory(max_length=50)
         analytics_engine = AnalyticsEngine()
 
@@ -210,16 +198,62 @@ def run_worker(
                 if not stream.wait_for_viewer(timeout=10):
                     logger.info("Starting playback. Open the viewer URL manually if needed.")
 
-            started = last_log = time.monotonic()
-            last_logged_frames = 0
-            frames = playback_frames(source, camera_id=args.camera_id, loop=loop, retry=retry)
+            started = last_log = last_heartbeat = time.monotonic()
+            last_logged_frames = heartbeat_frames = 0
+            queue_size = getattr(args, "frame_queue_size", 2)
+            capture = FrameCapture(
+                source,
+                loop=loop,
+                retry=retry,
+                queue_size=queue_size,
+                report_status=report_status,
+            )
 
-            with closing(frames):
-                for frame, fps, new_pass in frames:
-                    frame_started = time.monotonic()
+            def heartbeat(*, force: bool = False, finished: bool = False) -> None:
+                nonlocal last_heartbeat, heartbeat_frames
+                now = time.monotonic()
+                elapsed = now - last_heartbeat
+                if not force and elapsed < HEARTBEAT_INTERVAL:
+                    return
+                fps = (processed_frames - heartbeat_frames) / max(elapsed, 1e-6)
+                try:
+                    publisher.publish_heartbeat(
+                        args.camera_id,
+                        pid=os.getpid(),
+                        fps=round(fps, 2) if not finished else 0.0,
+                        last_frame_at=last_frame_at,
+                        processed_frames=processed_frames,
+                        dropped_frames=capture.dropped_frames,
+                        queue_size=queue_size,
+                        queue_delay_ms=queue_delay_ms,
+                        frame_latency_ms=frame_latency_ms,
+                        source_connected=capture.connected,
+                        detection_ok=detection_ok,
+                        finished=finished,
+                    )
+                except RedisError:
+                    logger.warning("Could not publish heartbeat for camera %s.", args.camera_id)
+                last_heartbeat, heartbeat_frames = now, processed_frames
+
+            heartbeat(force=True)
+            with capture:
+                while True:
+                    heartbeat()
+                    try:
+                        captured = capture.read(timeout=0.2)
+                    except StopIteration:
+                        break
+                    if captured is None:
+                        if args.show and cv2.waitKey(1) & 0xFF == ord("q"):
+                            user_stopped = True
+                            break
+                        continue
+
+                    frame, fps = captured.image, captured.fps
+                    queue_delay_ms = round((time.monotonic() - captured.captured_at) * 1000, 2)
                     height, width = frame.shape[:2]
 
-                    if new_pass or active_size != (width, height):
+                    if active_pass != captured.pass_id or active_size != (width, height):
                         # Reset motion history at a rewind or reconnect.
                         tracker = ByteTracker(
                             track_thresh=args.track_thresh,
@@ -231,11 +265,22 @@ def run_worker(
                         trajectories.reset()
                         analytics_engine.reset()
                         id_offset = last_track_id
-                        pass_start_time = source_time
                         zones = config.rules_in_pixels(width, height)
                         active_size = (width, height)
+                        active_pass = captured.pass_id
 
-                    detections = detector.detect(frame, camera_id=args.camera_id)
+                    try:
+                        detections = detector.detect(frame, camera_id=args.camera_id)
+                    except (cv2.error, RuntimeError, OSError, TypeError, ValueError) as error:
+                        if detection_ok is not False:
+                            report_status(
+                                "detection_failure",
+                                phase="inference",
+                                error=type(error).__name__,
+                            )
+                        detection_ok = False
+                        continue
+                    detection_ok = True
                     result = tracker.update(detections, camera_id=args.camera_id)
                     tracks = result.tracks
 
@@ -248,17 +293,17 @@ def run_worker(
                         last_track_id = max(last_track_id, max(track.track_id for track in tracks))
 
                     processed_frames += 1
-                    source_time = pass_start_time + result.timestamp
                     result = result.model_copy(update={
                         "frame_id": processed_frames,
-                        "timestamp": source_time,
+                        "timestamp": captured.timestamp,
                         "tracks": tracks,
                     })
 
                     analytics = analytics_engine.process(
                         tracks, zones=zones, timestamp=result.timestamp,
                     )
-                    publisher.publish_frame(result, analytics)
+                    alerts = demo.evaluate(analytics.events, result.timestamp) if demo else ()
+                    publisher.publish_frame(result, analytics, alerts=alerts)
 
                     for event in analytics.events:
                         logger.info(
@@ -272,38 +317,41 @@ def run_worker(
                     annotated = draw_tracks(frame.copy(), tracks, trajectories)
                     annotated = draw_analytics(annotated, result, analytics)
                     stream.publish(annotated, frame_id=result.frame_id)
+                    last_frame_at = datetime.now(timezone.utc).isoformat()
+                    frame_latency_ms = round((time.monotonic() - captured.captured_at) * 1000, 2)
 
                     now = time.monotonic()
                     if now - last_log >= FPS_LOG_INTERVAL:
                         logger.info(
-                            "Camera %s | FPS %.2f | frames %d | current %s | unique %s",
+                            "Camera %s | FPS %.2f | frames %d | dropped %d | "
+                            "queue %.1f ms | worker latency %.1f ms | current %s | unique %s",
                             args.camera_id,
                             (processed_frames - last_logged_frames) / (now - last_log),
                             processed_frames,
+                            capture.dropped_frames,
+                            queue_delay_ms,
+                            frame_latency_ms,
                             analytics.current_counts,
                             analytics.total_unique_counts,
                         )
                         last_log, last_logged_frames = now, processed_frames
 
-                    remaining = max(0.0, 1.0 / fps - (now - frame_started))
                     if args.show:
                         cv2.imshow(window_name, annotated)
-                        key = cv2.waitKey(max(1, round(remaining * 1000))) & 0xFF
+                        key = cv2.waitKey(1) & 0xFF
                         if key == ord(" "):
                             key = cv2.waitKey(0) & 0xFF
                         if key == ord("q"):
                             user_stopped = True
                             break
-                    elif remaining:
-                        time.sleep(remaining)
-
                     if args.max_frames and processed_frames >= args.max_frames:
                         break
 
             if not processed_frames:
-                raise RuntimeError("The video did not contain any readable frames.")
+                raise RuntimeError("The worker did not finish processing any frames.")
 
             stream.finish()
+            heartbeat(force=True, finished=True)
             logger.info(
                 "Camera %s finished %d frames | average FPS %.2f",
                 args.camera_id,
@@ -314,6 +362,7 @@ def run_worker(
             if not args.exit_on_end and not user_stopped:
                 logger.info("Last frame remains available. Press Ctrl+C to stop.")
                 while True:
+                    heartbeat(finished=True)
                     if args.show:
                         if cv2.waitKey(100) & 0xFF == ord("q"):
                             break
@@ -361,6 +410,8 @@ def main() -> None:
         parser.error("--camera-id must not be empty.")
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535.")
+    if args.frame_queue_size < 1:
+        parser.error("--frame-queue-size must be at least 1.")
 
     config = CameraConfig()
 
