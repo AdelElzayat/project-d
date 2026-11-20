@@ -5,12 +5,19 @@ from argon2 import PasswordHasher
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from app.api.auth import _create_access_token, require_role
+from app.api.auth import _create_access_token, limiter, require_role
 from app.db.models.user import User
 from app.db.session import get_db
 from app.main import app
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def reset_limiter():
+    limiter.reset()
+    yield
+    limiter.reset()
 
 
 @pytest.fixture
@@ -44,6 +51,18 @@ def test_login_wrong_password(mock_db):
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Incorrect username or password"
+
+
+def test_login_is_rate_limited(mock_db):
+    mock_db.scalars.return_value.first.return_value = None
+    payload = {"username": "nobody", "password": "password"}
+
+    for _ in range(5):
+        assert client.post("/auth/login", json=payload).status_code == 401
+
+    response = client.post("/auth/login", json=payload)
+    assert response.status_code == 429
+    assert "Rate limit exceeded" in response.json()["error"]
 
 
 def test_refresh_with_invalid_token():

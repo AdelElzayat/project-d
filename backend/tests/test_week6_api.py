@@ -1,3 +1,6 @@
+import asyncio
+from concurrent.futures import CancelledError
+from contextlib import suppress
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -8,7 +11,7 @@ from sqlalchemy.pool import StaticPool
 from starlette.websockets import WebSocketDisconnect
 
 from app.api import stream as stream_api
-from app.api.auth import get_current_user
+from app.api.auth import _create_access_token, _create_refresh_token, get_current_user
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
@@ -138,5 +141,31 @@ def test_stream_returns_404_when_worker_has_no_stream(client, monkeypatch):
 def test_websocket_rejects_connection_without_token():
     client = TestClient(app)
     with pytest.raises(WebSocketDisconnect) as exc, client.websocket_connect("/ws"):
+        pass
+    assert exc.value.code == 4401
+
+
+def test_websocket_accepts_valid_access_token():
+    client = TestClient(app)
+    token = _create_access_token("user-1", "admin")
+    accepted = False
+    with suppress(CancelledError, asyncio.CancelledError), client.websocket_connect(
+        f"/ws?token={token}"
+    ):
+        accepted = True
+    assert accepted
+
+
+def test_websocket_rejects_invalid_token():
+    client = TestClient(app)
+    with pytest.raises(WebSocketDisconnect) as exc, client.websocket_connect("/ws?token=not-a-token"):
+        pass
+    assert exc.value.code == 4401
+
+
+def test_websocket_rejects_refresh_token():
+    client = TestClient(app)
+    token = _create_refresh_token("user-1", "admin")
+    with pytest.raises(WebSocketDisconnect) as exc, client.websocket_connect(f"/ws?token={token}"):
         pass
     assert exc.value.code == 4401

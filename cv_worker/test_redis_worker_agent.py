@@ -1,4 +1,5 @@
 import json
+import logging
 import subprocess
 
 from cv_worker.redis_publisher import heartbeat_key
@@ -192,6 +193,19 @@ def test_status_reports_running_cameras_without_credentials(tmp_path):
     message = redis.messages[-1][1]
     assert message["status"] == "running_cameras"
     assert "secret" not in json.dumps(message)
+
+
+def test_start_masks_camera_credentials_in_logs(tmp_path, caplog):
+    agent, _, _ = make_agent(tmp_path)
+    source = "rtsp://user:secret@host/stream"
+
+    with caplog.at_level(logging.INFO, logger="cv_worker.redis_worker_agent"):
+        agent.handle_command(
+            {"action": "start", "camera_id": "camera-1", "source": source}
+        )
+
+    assert "secret" not in caplog.text
+    assert "rtsp://user:***@host/stream" in caplog.text
 
 
 def test_status_reports_mjpeg_url_and_latency_metrics(tmp_path):

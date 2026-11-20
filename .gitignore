@@ -74,6 +74,12 @@ dist-ssr
 *.sln
 *.sw?
 
+# Playwright
+tests/test-results/
+tests/playwright-report/
+tests/blob-report/
+tests/playwright/.cache/
+
 # Benchmark
 cv_worker/docs/week1_benchmark.json
 cv_worker/docs/*.json

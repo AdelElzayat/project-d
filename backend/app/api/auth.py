@@ -3,10 +3,12 @@ from typing import Annotated
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHash, VerifyMismatchError
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt import PyJWTError, decode, encode
 from pydantic import BaseModel
+from slowapi import Limiter
+from slowapi.util import get_remote_address
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -18,6 +20,7 @@ router = APIRouter()
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 _password_hasher = PasswordHasher()
+limiter = Limiter(key_func=get_remote_address)
 
 SessionDep = Annotated[Session, Depends(get_db)]
 Token = Annotated[str, Depends(oauth2_scheme)]
@@ -134,15 +137,16 @@ AdminOrOperator = Annotated[User, Depends(require_role("admin", "operator"))]
 
 
 @router.post("/auth/login", response_model=TokenResponse)
-def login(request: LoginRequest, db: SessionDep):
-    user = db.scalars(select(User).where(User.username == request.username)).first()
+@limiter.limit(get_settings().login_rate_limit)
+def login(request: Request, credentials: LoginRequest, db: SessionDep):
+    user = db.scalars(select(User).where(User.username == credentials.username)).first()
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
         )
     try:
-        _password_hasher.verify(user.password_hash, request.password)
+        _password_hasher.verify(user.password_hash, credentials.password)
     except (VerifyMismatchError, InvalidHash) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

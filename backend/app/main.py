@@ -6,10 +6,13 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.aggregates import router as aggregates_router
 from app.api.alerts import router as alerts_router
+from app.api.auth import limiter
 from app.api.auth import router as auth_router
 from app.api.cameras import router as cameras_router
 from app.api.events import router as events_router
@@ -75,6 +78,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 app.add_middleware(
     CORSMiddleware,
