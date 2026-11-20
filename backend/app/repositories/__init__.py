@@ -5,6 +5,12 @@ from app.repositories.alerts import (
     list_alerts,
     list_alerts_filtered,
 )
+from app.repositories.analytics import (
+    alerts_per_day,
+    counts_over_time,
+    counts_per_class,
+    counts_per_zone,
+)
 from app.repositories.cameras import (
     delete_camera,
     get_camera,
@@ -39,6 +45,10 @@ from app.repositories.zones import (
 __all__ = [
     "acknowledge_alert",
     "alert_stats",
+    "alerts_per_day",
+    "counts_over_time",
+    "counts_per_class",
+    "counts_per_zone",
     "create_event",
     "create_line",
     "create_retention_contig",
