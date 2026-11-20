@@ -18,6 +18,7 @@ SUPPORTED_RULES = {
     RuleType.ZONE_EXIT,
     RuleType.DWELL_TIME,
     RuleType.COUNT_THRESHOLD,
+    RuleType.UNUSUAL_COUNT,
     RuleType.OCCUPANCY_THRESHOLD,
 }
 

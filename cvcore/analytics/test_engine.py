@@ -463,6 +463,30 @@ def test_count_rule_emits_one_event_until_count_drops_below_threshold():
     assert len(again.events) == 1
 
 
+def test_unusual_count_rule_emits_count_event_with_metadata():
+    engine = AnalyticsEngine()
+    zone = make_zone(
+        RuleType.UNUSUAL_COUNT, rectangle(), threshold=1, cooldown_ms=0
+    )
+
+    result = engine.process(
+        [make_track(1, x=10), make_track(2, class_id=2, x=20)],
+        zones=[zone],
+        timestamp=0,
+    )
+
+    assert len(result.events) == 1
+    event = result.events[0]
+    assert event.payload.event_type == EventType.COUNT_INCREMENT
+    assert event.payload.rule_type == RuleType.UNUSUAL_COUNT
+    assert event.payload.zone_id == "zone-1"
+    assert event.payload.metadata == {
+        "count": 2,
+        "threshold": 1.0,
+        "class_counts": {0: 1, 2: 1},
+    }
+
+
 def test_count_rule_supports_occupancy_threshold():
     engine = AnalyticsEngine()
     zone = make_zone(

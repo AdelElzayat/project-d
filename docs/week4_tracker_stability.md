@@ -253,3 +253,32 @@ redis-cli subscribe worker:status
   feeds the Ultralytics tracker from `cvcore` detections and returns
   `FrameResult`, because the current tracker is our own implementation and not
   a drop-in Ultralytics tracker.
+
+## Week 6 stability re-run (recorded evidence)
+
+During the Week 6 audit/remediation the existing stability tool was re-run on
+the one annotated clip against the committed MOT ground truth. The raw output
+is committed as `docs/week6_tracker_stability_summary.csv`.
+
+Command (from the repository root, Python 3.13.15 / `cv_worker/.venv`):
+
+```powershell
+py -m cv_worker.tracker_stability `
+  --videos cv_worker\videos `
+  --annotations <temp-dir>\annotations `
+  --output <temp-dir>\output `
+  --model yolov8n.pt --device cpu
+```
+
+Result for `sample.mp4`: 7 unique predicted IDs, **0 ID switches and 0
+fragmentations**, 596 frames at 12 fps, 416 detector detections producing 406
+predicted detections. However only 4 of 330 ground-truth detections matched
+(recall **1.2%**). That recall is far too low to treat the 0/0 result as proof
+of an ID-stability fix; it most likely reflects a narrow/garbage matching
+window on this small clip. The second clip (`sample2.mp4`) had no ground truth
+and is reported as `missing_ground_truth_annotations`.
+
+Conclusion: this run is evidence that the tooling still executes and that the
+fragmentation regression tests pass, but it does **not** overturn finding 4
+above (identity is still not stable enough) and does not substitute for the
+independent, annotated evaluation clips that remain externally blocked.

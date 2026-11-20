@@ -2,8 +2,10 @@ import json
 import logging
 import subprocess
 
+import pytest
+
 from cv_worker.redis_publisher import heartbeat_key
-from cv_worker.redis_worker_agent import RedisWorkerAgent
+from cv_worker.redis_worker_agent import RedisWorkerAgent, build_parser
 
 
 class FakeRedis:
@@ -56,7 +58,7 @@ class FakeProcess:
         return self.return_code
 
 
-def make_agent(tmp_path):
+def make_agent(tmp_path, **overrides):
     worker = tmp_path / "worker.py"
     worker.write_text(
         "parser.add_argument('--source')\n"
@@ -79,14 +81,16 @@ def make_agent(tmp_path):
         started.append(process)
         return process
 
-    agent = RedisWorkerAgent(
-        redis_client=redis,
-        project_root=tmp_path,
-        worker_script=worker,
-        redis_url="redis://localhost:6379/0",
-        port_start=18765,
-        popen_factory=fake_popen,
-    )
+    settings = {
+        "redis_client": redis,
+        "project_root": tmp_path,
+        "worker_script": worker,
+        "redis_url": "redis://localhost:6379/0",
+        "port_start": 18765,
+        "popen_factory": fake_popen,
+    }
+    settings.update(overrides)
+    agent = RedisWorkerAgent(**settings)
     return agent, redis, started
 
 
@@ -258,3 +262,117 @@ def test_restart_replaces_the_existing_pipeline(tmp_path):
     assert len(started) == 2
     assert started[0].terminated
     assert started[1].poll() is None
+
+
+def test_public_host_is_used_for_advertised_mjpeg_url(tmp_path):
+    agent, redis, _ = make_agent(tmp_path, mjpeg_public_host="public.test")
+    agent.handle_command(
+        {"action": "start", "camera_id": "camera-1", "source": "one.mp4"}
+    )
+    agent.handle_command({"action": "status"})
+
+    assert redis.messages[-1][1]["cameras"][0]["mjpeg_url"] == (
+        "http://public.test:18765/stream.mjpg"
+    )
+
+
+def test_agent_parser_reads_public_host_from_env(monkeypatch):
+    monkeypatch.setenv("MJPEG_PUBLIC_HOST", "public.from.env")
+    assert build_parser().parse_args([]).mjpeg_public_host == "public.from.env"
+
+
+def test_snapshot_and_aggregate_options_are_forwarded_to_worker(tmp_path):
+    agent, redis, started = make_agent(tmp_path)
+    snapshot_dir = str(tmp_path / "snaps")
+    agent.handle_command(
+        {
+            "action": "start",
+            "camera_id": "camera-1",
+            "source": "one.mp4",
+            "options": {
+                "snapshots": True,
+                "snapshot_dir": snapshot_dir,
+                "backend_url": "http://backend.test",
+                "token": "token-1",
+                "mjpeg_public_host": "camera.example.test",
+            },
+        }
+    )
+
+    command = started[0].command
+    assert "--snapshots" in command
+    assert "--no-snapshots" not in command
+    assert command[command.index("--snapshot-dir") + 1] == snapshot_dir
+    assert command[command.index("--backend-url") + 1] == "http://backend.test"
+    assert command[command.index("--mjpeg-public-host") + 1] == "camera.example.test"
+    assert started[0].kwargs["env"]["WORKER_TOKEN"] == "token-1"
+    assert redis.messages[-1][1]["mjpeg_url"] == (
+        "http://camera.example.test:18765/stream.mjpg"
+    )
+
+
+def test_no_snapshots_option_is_forwarded(tmp_path):
+    agent, _, started = make_agent(tmp_path)
+    agent.handle_command(
+        {
+            "action": "start",
+            "camera_id": "camera-1",
+            "source": "one.mp4",
+            "options": {"snapshots": False},
+        }
+    )
+    command = started[0].command
+    assert "--no-snapshots" in command
+    assert "--snapshots" not in command
+
+
+@pytest.mark.parametrize(
+    "options",
+    (
+        {"snapshots": "yes"},
+        {"snapshot_dir": 12},
+        {"backend_url": 12},
+        {"mjpeg_public_host": 12},
+        {"token": 12},
+    ),
+)
+def test_malformed_options_are_rejected_before_spawn(tmp_path, options):
+    agent, _, started = make_agent(tmp_path)
+    with pytest.raises(TypeError):
+        agent.handle_command(
+            {
+                "action": "start",
+                "camera_id": "camera-1",
+                "source": "one.mp4",
+                "options": options,
+            }
+        )
+    assert started == []
+
+
+def test_registry_uses_raw_camera_id_key_too(tmp_path):
+    agent, redis, _ = make_agent(tmp_path)
+    camera_id = "cam 01/entrance"
+    owner = json.dumps({"pid": 999, "port": 18800})
+
+    agent.handle_command(
+        {"action": "start", "camera_id": camera_id, "source": "one.mp4"}
+    )
+    raw_key = f"worker:running:{camera_id}"
+    safe_key = "worker:running:cam_01_entrance"
+    assert raw_key in redis.values
+    assert safe_key in redis.values
+    assert json.loads(redis.values[raw_key])["mjpeg_url"] == (
+        "http://127.0.0.1:18765/stream.mjpg"
+    )
+
+    agent.handle_command({"action": "stop", "camera_id": camera_id})
+    assert raw_key not in redis.values
+    assert safe_key not in redis.values
+
+    redis.values[raw_key] = owner
+    agent.handle_command(
+        {"action": "start", "camera_id": camera_id, "source": "one.mp4"}
+    )
+    assert redis.messages[-1][1]["status"] == "already_running"
+    assert redis.messages[-1][1]["external"] is True

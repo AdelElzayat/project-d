@@ -155,6 +155,19 @@ class MJPEGServer:
 
     def _next_frame(self, previous_sequence: int):
         with self._condition:
+            if self._closed:
+                return None
+
+            if self._finished:
+                # Playback has ended. A viewer that has not seen the retained
+                # frame yet still gets it once; viewers that already have it
+                # close cleanly instead of looping on the same JPEG.
+                if self._jpeg is None:
+                    return None
+                if previous_sequence < 0 or self._sequence > previous_sequence:
+                    return self._sequence, self._frame_id, self._jpeg
+                return None
+
             self._condition.wait_for(
                 lambda: self._closed
                 or self._finished

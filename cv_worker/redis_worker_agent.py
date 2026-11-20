@@ -79,6 +79,7 @@ class RedisWorkerAgent:
         status_channel: str = "worker:status",
         redis_url: str = "redis://localhost:6379/0",
         mjpeg_host: str = "127.0.0.1",
+        mjpeg_public_host: str | None = None,
         port_start: int = 8765,
         stop_timeout: float = 5.0,
         popen_factory: Callable[..., Any] = subprocess.Popen,
@@ -90,6 +91,11 @@ class RedisWorkerAgent:
         self.status_channel = status_channel
         self.redis_url = redis_url
         self.mjpeg_host = mjpeg_host
+        self.mjpeg_public_host = (
+            mjpeg_public_host
+            if mjpeg_public_host is not None
+            else os.getenv("MJPEG_PUBLIC_HOST")
+        )
         self.port_start = port_start
         self.stop_timeout = stop_timeout
         self.popen_factory = popen_factory
@@ -114,11 +120,38 @@ class RedisWorkerAgent:
     def _registry_key(self, camera_id: str) -> str:
         return f"worker:running:{_safe_name(camera_id)}"
 
-    def _mjpeg_url(self, port: int | None) -> str | None:
+    def _registry_keys(self, camera_id: str) -> list[str]:
+        """Return both the safe and raw registry keys for a camera.
+
+        The backend looks up the raw camera ID, while older agent versions
+        registered a sanitized name. Writing and reading both keys keeps those
+        lookups (and cleanups) in sync.
+        """
+        return list(
+            dict.fromkeys(
+                (
+                    self._registry_key(camera_id),
+                    f"worker:running:{camera_id}",
+                )
+            )
+        )
+
+    def _mjpeg_url(self, port: int | None, host: str | None = None) -> str | None:
         if port is None:
             return None
-        host = "127.0.0.1" if self.mjpeg_host in {"0.0.0.0", "::"} else self.mjpeg_host
-        return f"http://{host}:{port}/stream.mjpg"
+        public_host = host if host is not None else self.mjpeg_public_host
+        if public_host:
+            advertised_host = str(public_host).strip()
+        elif self.mjpeg_host in {"0.0.0.0", "::"}:
+            advertised_host = "127.0.0.1"
+        else:
+            advertised_host = self.mjpeg_host
+        return f"http://{advertised_host}:{port}/stream.mjpg"
+
+    def _worker_mjpeg_url(self, worker: dict[str, Any]) -> str | None:
+        return self._mjpeg_url(
+            worker.get("port"), host=worker.get("mjpeg_public_host")
+        )
 
     def _camera_metrics(self, camera_id: str) -> dict[str, Any]:
         try:
@@ -139,45 +172,45 @@ class RedisWorkerAgent:
         return {key: payload[key] for key in keys if key in payload}
 
     def _register(self, camera_id: str, details: dict[str, Any]) -> None:
-        try:
-            self.redis.set(
-                self._registry_key(camera_id),
-                json.dumps(details, default=str),
-                ex=REGISTRY_TTL_SECONDS,
-            )
-        except Exception:
-            logger.debug("Could not register camera %s", camera_id, exc_info=True)
+        payload = json.dumps(details, default=str)
+        for key in self._registry_keys(camera_id):
+            try:
+                self.redis.set(key, payload, ex=REGISTRY_TTL_SECONDS)
+            except Exception:
+                logger.debug("Could not register camera %s", camera_id, exc_info=True)
 
     def _refresh_registry(self) -> None:
         for camera_id in list(self.workers):
-            try:
-                self.redis.expire(
-                    self._registry_key(camera_id), REGISTRY_TTL_SECONDS
-                )
-            except Exception:
-                logger.debug(
-                    "Could not refresh camera %s", camera_id, exc_info=True
-                )
+            for key in self._registry_keys(camera_id):
+                try:
+                    self.redis.expire(key, REGISTRY_TTL_SECONDS)
+                except Exception:
+                    logger.debug(
+                        "Could not refresh camera %s", camera_id, exc_info=True
+                    )
 
     def _unregister(self, camera_id: str) -> None:
-        try:
-            self.redis.delete(self._registry_key(camera_id))
-        except Exception:
-            logger.debug("Could not unregister camera %s", camera_id, exc_info=True)
+        for key in self._registry_keys(camera_id):
+            try:
+                self.redis.delete(key)
+            except Exception:
+                logger.debug("Could not unregister camera %s", camera_id, exc_info=True)
 
     def _registry_owner(self, camera_id: str) -> dict[str, Any] | None:
-        try:
-            raw = self.redis.get(self._registry_key(camera_id))
-        except (AttributeError, RedisError, OSError):
-            return None
-        if not raw:
-            return None
-        if isinstance(raw, bytes):
-            raw = raw.decode("utf-8")
-        try:
-            return json.loads(raw)
-        except (TypeError, ValueError):
-            return {"raw": raw}
+        for key in self._registry_keys(camera_id):
+            try:
+                raw = self.redis.get(key)
+            except (AttributeError, RedisError, OSError):
+                continue
+            if not raw:
+                continue
+            if isinstance(raw, bytes):
+                raw = raw.decode("utf-8")
+            try:
+                return json.loads(raw)
+            except (TypeError, ValueError):
+                return {"raw": raw}
+        return None
 
     def _resolve_source(self, source: str) -> str:
         if "://" in source or source.isdigit():
@@ -264,6 +297,29 @@ class RedisWorkerAgent:
             if options.get(option) is not None:
                 command.extend([flag, str(options[option])])
 
+        for option, flag in (
+            ("mjpeg_public_host", "--mjpeg-public-host"),
+            ("snapshot_dir", "--snapshot-dir"),
+            ("backend_url", "--backend-url"),
+        ):
+            value = options.get(option)
+            if value is None:
+                continue
+            if not isinstance(value, str):
+                raise TypeError(f"{option} must be a string")
+            if flag not in self.flags:
+                raise RuntimeError(f"worker.py CLI is missing {flag}")
+            command.extend([flag, value])
+
+        snapshots = options.get("snapshots")
+        if snapshots is not None:
+            if not isinstance(snapshots, bool):
+                raise TypeError("snapshots must be a boolean")
+            flag = "--snapshots" if snapshots else "--no-snapshots"
+            if flag not in self.flags:
+                raise RuntimeError(f"worker.py CLI is missing {flag}")
+            command.append(flag)
+
         return command
 
     def _signal_worker(self, worker: dict[str, Any], sig: int) -> None:
@@ -311,7 +367,7 @@ class RedisWorkerAgent:
                     pid=existing["process"].pid,
                     source=_redact(existing["source"]),
                     port=existing.get("port"),
-                    mjpeg_url=self._mjpeg_url(existing.get("port")),
+                    mjpeg_url=self._worker_mjpeg_url(existing),
                 )
                 return
             self.stop_camera(camera_id, reason="restart")
@@ -323,13 +379,19 @@ class RedisWorkerAgent:
                 "already_running",
                 external=True,
                 owner=owner,
-                mjpeg_url=self._mjpeg_url(owner.get("port")),
+                mjpeg_url=owner.get("mjpeg_url") or self._mjpeg_url(owner.get("port")),
             )
             return
+
+        token = options.get("token")
+        if token is not None and not isinstance(token, str):
+            raise TypeError("token must be a string")
 
         resolved_source = self._resolve_source(source)
         port = self._allocate_port()
         command = self._build_command(camera_id, resolved_source, options, port)
+        public_host = options.get("mjpeg_public_host")
+        mjpeg_url = self._mjpeg_url(port, host=public_host)
         log_dir = self.project_root / "cv_worker" / "outputs" / "agent_logs"
         log_dir.mkdir(parents=True, exist_ok=True)
         log_path = log_dir / f"{_safe_name(camera_id)}.log"
@@ -337,6 +399,8 @@ class RedisWorkerAgent:
         environment["REDIS_URL"] = str(options.get("redis_url", self.redis_url))
         environment["CAMERA_ID"] = camera_id
         environment["VIDEO_SOURCE"] = resolved_source
+        if token is not None:
+            environment["WORKER_TOKEN"] = token
 
         with _open_log(log_path) as log_file:
             process = self.popen_factory(
@@ -352,6 +416,7 @@ class RedisWorkerAgent:
             "process": process,
             "source": resolved_source,
             "port": port,
+            "mjpeg_public_host": public_host,
             "log_path": str(log_path),
             "command": command,
             "started_at": _utc_timestamp(),
@@ -363,7 +428,7 @@ class RedisWorkerAgent:
             {
                 "pid": process.pid,
                 "port": port,
-                "mjpeg_url": self._mjpeg_url(port),
+                "mjpeg_url": mjpeg_url,
                 "source": _redact(resolved_source),
                 "started_at": self.workers[camera_id]["started_at"],
             },
@@ -374,7 +439,7 @@ class RedisWorkerAgent:
             pid=process.pid,
             source=_redact(resolved_source),
             port=port,
-            mjpeg_url=self._mjpeg_url(port),
+            mjpeg_url=mjpeg_url,
             log_path=str(log_path),
             command=[_redact(part) for part in command],
         )
@@ -435,7 +500,7 @@ class RedisWorkerAgent:
                         "camera_id": running_id,
                         "pid": worker["pid"],
                         "port": worker["port"],
-                        "mjpeg_url": self._mjpeg_url(worker.get("port")),
+                        "mjpeg_url": self._worker_mjpeg_url(worker),
                         "source": _redact(worker["source"]),
                         "started_at": worker["started_at"],
                         **self._camera_metrics(running_id),
@@ -460,7 +525,7 @@ class RedisWorkerAgent:
                     return_code=return_code,
                     source=_redact(worker["source"]),
                     port=worker.get("port"),
-                    mjpeg_url=self._mjpeg_url(worker.get("port")),
+                    mjpeg_url=self._worker_mjpeg_url(worker),
                     log_path=worker["log_path"],
                 )
                 logger.warning(
@@ -552,6 +617,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--mjpeg-host", default=os.getenv("MJPEG_HOST", "127.0.0.1")
     )
     parser.add_argument(
+        "--mjpeg-public-host", default=os.getenv("MJPEG_PUBLIC_HOST")
+    )
+    parser.add_argument(
         "--port-start", type=int, default=int(os.getenv("MJPEG_PORT_START", "8765"))
     )
     parser.add_argument("--stop-timeout", type=float, default=5.0)
@@ -586,6 +654,7 @@ def main() -> None:
         status_channel=args.status_channel,
         redis_url=args.redis_url,
         mjpeg_host=args.mjpeg_host,
+        mjpeg_public_host=args.mjpeg_public_host,
         port_start=args.port_start,
         stop_timeout=args.stop_timeout,
     )

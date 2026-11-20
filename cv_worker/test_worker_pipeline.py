@@ -112,6 +112,18 @@ def test_publish_frame_forwards_rule_alerts():
     assert client.messages[-1][1]["payload"]["alert_id"] == "alert-1"
 
 
+def test_mjpeg_stream_url_uses_advertised_host_only_for_publishing():
+    stream = FakeStream("127.0.0.1", 8001)
+    args = make_worker_args(mjpeg_public_host="public.test")
+    assert worker.mjpeg_stream_url(args, stream) == (
+        "http://public.test:8001/stream.mjpg"
+    )
+    assert stream.url == "http://127.0.0.1:8001"
+    assert worker.mjpeg_stream_url(make_worker_args(), stream) == (
+        "http://127.0.0.1:8001/stream.mjpg"
+    )
+
+
 def test_publish_status_and_heartbeat():
     publisher, client = make_publisher()
     publisher.publish_status("cam-01", "source_disconnected", path="sample.mp4")
@@ -509,5 +521,8 @@ def test_worker_posts_minute_aggregates_to_backend(monkeypatch):
     assert "zone_zone-1_class_0_count" in metrics
     assert "person_count" in metrics
     assert "event_count" in metrics
+    values = {item["metric_name"]: item["value"] for item in aggregates}
+    assert values["person_count"] == 1
+    assert values["event_count"] == 1
     assert all(item["granularity"] == "minute" for item in aggregates)
     assert all(item["camera_id"] == "cam-01" for item in aggregates)

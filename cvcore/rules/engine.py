@@ -20,6 +20,11 @@ from cvcore.tracking.trajectory import bbox_reference_point
 DEFAULT_REARM_SECONDS = 60.0
 
 _RESTRICTED_ZONE_RULES = {RuleType.ZONE_ENTRY, RuleType.IN_ZONE}
+_COUNT_RULES = {
+    RuleType.COUNT_THRESHOLD,
+    RuleType.UNUSUAL_COUNT,
+    RuleType.OCCUPANCY_THRESHOLD,
+}
 _SUPPORTED_RULES = set(ALERT_RULE_TYPES)
 SUPPORTED_ALERT_RULE_TYPES = frozenset(_SUPPORTED_RULES)
 
@@ -83,7 +88,7 @@ class RuleEngine:
                         rule, relevant, inside, now, rearm_seconds
                     )
                 )
-            else:
+            elif rule.rule_type in _COUNT_RULES:
                 alerts.extend(
                     self._evaluate_count(rule, inside, now, rearm_seconds)
                 )

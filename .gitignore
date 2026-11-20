@@ -75,6 +75,8 @@ dist-ssr
 *.sw?
 
 # Playwright
+test-results/
+playwright-report/
 tests/test-results/
 tests/playwright-report/
 tests/blob-report/

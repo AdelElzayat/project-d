@@ -4,7 +4,7 @@ from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.api.auth import SessionDep
+from app.api.auth import CurrentUser, SessionDep
 from app.db.models.minute_aggregate import MinuteAggregate
 
 router = APIRouter(prefix="/aggregates", tags=["aggregates"])
@@ -32,7 +32,7 @@ def _aggregate_out(aggregate: MinuteAggregate) -> dict:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def ingest_aggregate(aggregate: AggregateIngest, db: SessionDep):
+def ingest_aggregate(aggregate: AggregateIngest, db: SessionDep, current_user: CurrentUser):
     existing = db.scalar(
         select(MinuteAggregate).where(
             MinuteAggregate.camera_id == aggregate.camera_id,

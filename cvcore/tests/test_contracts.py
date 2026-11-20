@@ -4,7 +4,15 @@ from pydantic import ValidationError
 from contracts.analytics import TrackMovement
 from contracts.detection import Detection
 from contracts.tracking import FrameResult, Track
-from contracts.zone_events import Alert, Event, EventType, RuleType
+from contracts.zone_events import (
+    ALERT_RULE_TYPES,
+    Alert,
+    Event,
+    EventType,
+    PolygonGeometry,
+    RuleType,
+    ZoneConfig,
+)
 
 
 def test_detection_requires_camera_id():
@@ -56,6 +64,21 @@ def test_track_movement_requires_camera_id():
         ).camera_id
         == "cam-01"
     )
+
+
+def test_unusual_count_is_an_alert_rule_with_a_required_threshold():
+    assert RuleType.UNUSUAL_COUNT in ALERT_RULE_TYPES
+    zone = ZoneConfig(
+        zone_id="zone-1",
+        camera_id="cam-01",
+        name="Unusual count",
+        geometry=PolygonGeometry(points=[(0, 0), (10, 0), (10, 10), (0, 10)]),
+        rule_type=RuleType.UNUSUAL_COUNT,
+        threshold=2,
+    )
+    assert zone.threshold == 2
+    with pytest.raises(ValidationError):
+        ZoneConfig.model_validate({**zone.model_dump(), "threshold": None})
 
 
 def test_event_and_alert_require_camera_id():

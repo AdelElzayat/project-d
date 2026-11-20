@@ -1,0 +1,82 @@
+{
+  "counts_over_time_camera_window": {
+    "rows_returned": 19,
+    "elapsed_ms": 1.518,
+    "query_plan": [
+      {
+        "id": 7,
+        "parent": 0,
+        "notused": 46,
+        "detail": "SEARCH events USING COVERING INDEX ix_events_camera_timestamp (camera_id=? AND timestamp>? AND timestamp<?)"
+      },
+      {
+        "id": 18,
+        "parent": 0,
+        "notused": 0,
+        "detail": "USE TEMP B-TREE FOR GROUP BY"
+      }
+    ],
+    "uses_index": true
+  },
+  "counts_per_class": {
+    "rows_returned": 4,
+    "elapsed_ms": 25.18,
+    "query_plan": [
+      {
+        "id": 8,
+        "parent": 0,
+        "notused": 62,
+        "detail": "SEARCH events USING INDEX ix_events_camera_timestamp (camera_id=?)"
+      },
+      {
+        "id": 17,
+        "parent": 0,
+        "notused": 0,
+        "detail": "USE TEMP B-TREE FOR GROUP BY"
+      }
+    ],
+    "uses_index": true
+  },
+  "counts_per_zone": {
+    "rows_returned": 12,
+    "elapsed_ms": 25.744,
+    "query_plan": [
+      {
+        "id": 8,
+        "parent": 0,
+        "notused": 62,
+        "detail": "SEARCH events USING INDEX ix_events_camera_timestamp (camera_id=?)"
+      },
+      {
+        "id": 17,
+        "parent": 0,
+        "notused": 0,
+        "detail": "USE TEMP B-TREE FOR GROUP BY"
+      }
+    ],
+    "uses_index": true
+  },
+  "alerts_per_day": {
+    "rows_returned": 19,
+    "elapsed_ms": 1.091,
+    "query_plan": [
+      {
+        "id": 7,
+        "parent": 0,
+        "notused": 151,
+        "detail": "SEARCH alerts USING COVERING INDEX ix_alerts_triggered_at (triggered_at>? AND triggered_at<?)"
+      },
+      {
+        "id": 16,
+        "parent": 0,
+        "notused": 0,
+        "detail": "USE TEMP B-TREE FOR GROUP BY"
+      }
+    ],
+    "uses_index": true
+  },
+  "_dataset": {
+    "events": 50000,
+    "alerts": 5000
+  }
+}

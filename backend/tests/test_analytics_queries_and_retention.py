@@ -209,3 +209,11 @@ def test_retention_cleanup_removes_expired_events_snapshots_and_files(
     assert not orphan_file.exists()
     assert not metadata_file.exists()
     assert kept_file.exists()
+
+
+def test_retention_delete_files_requires_snapshot_root(db_session, tmp_path: Path):
+    db_session.add(_event("expired", _dt(2026, 10, 1, 10)))
+    db_session.commit()
+
+    with pytest.raises(ValueError, match="snapshot_root is required"):
+        run_retention_cleanup(db_session, now=_dt(2026, 11, 20, 12))

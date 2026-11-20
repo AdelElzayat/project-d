@@ -125,7 +125,7 @@ export default function Layout() {
 
           <div className="sidebar-foot">
             <CircleHelp size={15} />
-            Task 6 · Frontend
+            VisionOps workspace
           </div>
         </div>
       </aside>
@@ -134,9 +134,9 @@ export default function Layout() {
         <header className="topbar">
           <div>
             <span className="topbar-eyebrow">
-              PROJECT / TASK 06
+              VIDEO INTELLIGENCE
             </span>
-            <strong>Camera configuration</strong>
+            <strong>Monitoring workspace</strong>
           </div>
 
           <div className="topbar-right">

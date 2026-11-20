@@ -66,6 +66,39 @@ test('logs in and opens the live page', async ({ page }) => {
       return;
     }
 
+    if (path === '/status') {
+      await route.fulfill({
+        status: 200,
+        headers: responseHeaders,
+        body: JSON.stringify({
+          workers: [],
+          worker_count: 0,
+          online_workers: 0,
+          fps: 0,
+          last_frame_at: null,
+        }),
+      });
+      return;
+    }
+
+    if (path === '/events/stats') {
+      await route.fulfill({
+        status: 200,
+        headers: responseHeaders,
+        body: JSON.stringify({ total: 0, by_type: {}, by_camera: {} }),
+      });
+      return;
+    }
+
+    if (path === '/alerts/active') {
+      await route.fulfill({
+        status: 200,
+        headers: responseHeaders,
+        body: JSON.stringify([]),
+      });
+      return;
+    }
+
     await route.fulfill({
       status: 200,
       headers: responseHeaders,
@@ -78,10 +111,15 @@ test('logs in and opens the live page', async ({ page }) => {
   await page.locator('#password').fill('admin1234');
   await page.getByRole('button', { name: 'Sign in' }).click();
 
-  await expect(page).toHaveURL(/\/dashboard$/);
-  await page.getByRole('link', { name: 'Live Monitor' }).click();
+  await expect(page).toHaveURL(/\/overview$/);
+  await page.getByRole('link', { name: 'Live Monitor', exact: true }).click();
 
   await expect(page).toHaveURL(/\/live$/);
   await expect(page.getByRole('heading', { name: 'Live Monitoring' })).toBeVisible();
   await expect(page.getByLabel('Camera')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Overview' }).click();
+
+  await expect(page).toHaveURL(/\/overview$/);
+  await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
 });

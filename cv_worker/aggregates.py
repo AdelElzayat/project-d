@@ -13,11 +13,21 @@ def _metric_name(value: str) -> str:
     return value[:64]
 
 
+def _summarize(name: str, samples: list[int]) -> int:
+    """Reduce one minute's samples to the value reported for a metric."""
+    if name == "event_count":
+        return sum(samples)
+    return round(sum(samples) / len(samples))
+
+
 class MinuteAggregator:
     def __init__(self, camera_id: str) -> None:
         self.camera_id = camera_id
         self._bucket = _minute_bucket()
-        self._values: dict[str, int] = {}
+        self._samples: dict[str, list[int]] = {}
+
+    def _add(self, name: str, value: int) -> None:
+        self._samples.setdefault(name, []).append(int(value))
 
     def update(
         self,
@@ -29,26 +39,27 @@ class MinuteAggregator:
         ready: list[dict[str, object]] = []
         if bucket != self._bucket:
             ready = self._payloads(self._bucket)
-            self._values = {}
+            self._samples = {}
             self._bucket = bucket
 
         counts = analytics.current_counts
-        self._values["person_count"] = counts.get(0, 0)
-        self._values["vehicle_count"] = sum(
-            counts.get(class_id, 0) for class_id in VEHICLE_CLASSES
+        self._add("person_count", counts.get(0, 0))
+        self._add(
+            "vehicle_count",
+            sum(counts.get(class_id, 0) for class_id in VEHICLE_CLASSES),
         )
-        self._values["track_count"] = sum(counts.values())
+        self._add("track_count", sum(counts.values()))
         for class_id, count in counts.items():
-            self._values[f"class_{class_id}_count"] = count
+            self._add(f"class_{class_id}_count", count)
         for zone_id, zone_counts in analytics.zone_counts.items():
             for class_id, count in zone_counts.items():
-                self._values[f"zone_{zone_id}_class_{class_id}_count"] = count
-        self._values["event_count"] = self._values.get("event_count", 0) + event_count
+                self._add(f"zone_{zone_id}_class_{class_id}_count", count)
+        self._add("event_count", event_count)
         return ready
 
     def flush(self) -> list[dict[str, object]]:
         payloads = self._payloads(self._bucket)
-        self._values = {}
+        self._samples = {}
         return payloads
 
     def _payloads(self, bucket: datetime) -> list[dict[str, object]]:
@@ -57,8 +68,8 @@ class MinuteAggregator:
                 "camera_id": self.camera_id,
                 "metric_name": _metric_name(name),
                 "bucket_start": bucket.isoformat(),
-                "value": value,
+                "value": _summarize(name, samples),
                 "granularity": "minute",
             }
-            for name, value in sorted(self._values.items())
+            for name, samples in sorted(self._samples.items())
         ]

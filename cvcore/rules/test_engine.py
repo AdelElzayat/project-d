@@ -98,6 +98,26 @@ def test_occupancy_threshold_uses_count_alert_path():
     assert alerts[0].payload.value == 2
 
 
+def test_unusual_count_rule_emits_count_alert():
+    engine = RuleEngine()
+    zone = make_zone(
+        RuleType.UNUSUAL_COUNT, rectangle(), threshold=1, cooldown_ms=0
+    )
+
+    alerts = engine.evaluate(
+        [make_track(1), make_track(2)], [zone], timestamp=0
+    )
+
+    assert len(alerts) == 1
+    alert = alerts[0].payload
+    assert alert.rule_type == RuleType.UNUSUAL_COUNT
+    assert alert.event_type == EventType.COUNT_INCREMENT
+    assert alert.value == 2
+    assert alert.threshold == 1
+    assert alert.track_id is None
+    assert alert.metadata == {}
+
+
 def test_alert_severity_can_be_configured_through_rule_metadata():
     engine = RuleEngine()
     zone = make_zone(

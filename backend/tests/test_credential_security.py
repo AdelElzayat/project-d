@@ -92,3 +92,27 @@ def test_camera_credentials_are_not_returned_or_logged(client, credential_key, c
         assert "credentials_enc" not in json.dumps(body)
         assert "secret" not in json.dumps(body)
     assert "secret" not in caplog.text
+
+
+def test_stream_url_credentials_are_masked_without_mutating_storage(client, credential_key):
+    http_client, factory = client
+    secret_url = "rtsp://user:secret@host/stream"
+
+    created = http_client.post(
+        "/cameras",
+        data={"name": "Entrance", "stream_url": secret_url},
+    )
+    assert created.status_code == 201
+    camera_id = created.json()["camera_id"]
+
+    listed = http_client.get("/cameras")
+    fetched = http_client.get(f"/cameras/{camera_id}")
+
+    assert listed.json()["cameras"][0]["stream_url"] == "rtsp://***:***@host/stream"
+    assert fetched.json()["stream_url"] == "rtsp://***:***@host/stream"
+    assert "user:secret@" not in json.dumps(listed.json())
+    assert "user:secret@" not in json.dumps(fetched.json())
+
+    with factory() as session:
+        stored = session.scalars(select(Camera)).one()
+        assert stored.stream_url == secret_url

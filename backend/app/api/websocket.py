@@ -7,8 +7,11 @@ import logging
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from jwt import PyJWTError
 from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
-from app.api.auth import _decode_token
+from app.api.auth import SessionDep, _decode_token
+from app.db.models.user import User
 from app.schemas.ws_messages import ClientAction, ClientMessage, ServerMessage
 from app.services.event_broadcaster import manager
 
@@ -23,6 +26,14 @@ def _bearer_token(authorization: str | None) -> str | None:
     if authorization and authorization.lower().startswith("bearer "):
         return authorization[7:].strip()
     return None
+
+
+def _db_user_exists(db: Session, user_id: str) -> bool:
+    try:
+        return db.get(User, user_id) is not None
+    except SQLAlchemyError:
+        logger.debug("could not verify websocket user %s", user_id, exc_info=True)
+        return False
 
 
 def _handle_client_message(
@@ -41,7 +52,7 @@ def _handle_client_message(
 
 @router.websocket("/ws")
 async def websocket_gateway(
-    websocket: WebSocket, token: str | None = Query(default=None)
+    websocket: WebSocket, db: SessionDep, token: str | None = Query(default=None)
 ) -> None:
     auth_token = token or _bearer_token(websocket.headers.get("authorization"))
     if not auth_token:
@@ -54,6 +65,9 @@ async def websocket_gateway(
         return
     if payload.get("type") != "access" or not payload.get("sub"):
         await websocket.close(code=4401, reason="Invalid access token")
+        return
+    if not _db_user_exists(db, str(payload["sub"])):
+        await websocket.close(code=4401, reason="User not found")
         return
 
     queue = await manager.connect(websocket)

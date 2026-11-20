@@ -30,7 +30,7 @@ export default function Login() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/overview" replace />;
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -52,7 +52,7 @@ export default function Login() {
         } | null
       )?.from?.pathname;
 
-      navigate(from || '/dashboard', { replace: true });
+      navigate(from || '/overview', { replace: true });
     } finally {
       setIsSubmitting(false);
     }

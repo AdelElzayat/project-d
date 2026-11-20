@@ -97,6 +97,8 @@ def alerts_per_day(
     camera_id: str | None = None,
     zone_id: str | None = None,
 ) -> list[dict[str, Any]]:
+    # The ix_alerts_day expression index on date(triggered_at) supports this grouping;
+    # the triggered_at range filters below keep the scan bounded.
     day = func.date(Alert.triggered_at)
     conditions = []
     if since is not None:

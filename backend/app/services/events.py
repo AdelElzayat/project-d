@@ -51,8 +51,12 @@ def persist_message(message: dict[str, Any]) -> Event | None:
     if message.get("type") != "event":
         return None
     contract_event = ContractEvent.model_validate(message)
+    metadata = contract_event.payload.metadata
+    snapshot_path = metadata.get("snapshot_path") if isinstance(metadata, dict) else None
+    if not isinstance(snapshot_path, str) or not snapshot_path:
+        snapshot_path = None
     with Session(get_engine()) as db:
-        return persist_event(db, contract_event)
+        return persist_event(db, contract_event, snapshot_path=snapshot_path)
 
 
 def event_message(event: Event) -> dict[str, Any]:

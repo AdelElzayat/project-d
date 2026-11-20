@@ -1,5 +1,9 @@
 # AI Based Real Time Object Detection and Tracking System
 
+For a complete copy-paste setup walkthrough, see [`docs/setup.md`](docs/setup.md).
+For the Week 6 run procedure and evidence checklist, see
+[`docs/week6_mvp_runbook.md`](docs/week6_mvp_runbook.md) and
+[`docs/week6_mvp_checklist.md`](docs/week6_mvp_checklist.md).
 
 ## Prerequisites
 
@@ -62,10 +66,12 @@ cd ..
 ```powershell
 cd tests
 npm install
+npm run install:browser
 cd ..
 ```
 
-Do **not** download the Playwright browsers yet. That happens later on.
+`npm run install:browser` downloads only Chromium, which is the browser used
+by the smoke test. See `docs/setup.md` for the full setup sequence.
 
 **Notes about virtual environments**
 
@@ -151,7 +157,7 @@ Root `.env.example` provides `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`
 
 - **Frontend:** `cd frontend`, then `npm run dev`. Open `http://localhost:5173`.
 - **Backend:** `cd backend`, activate `.venv`, then `uvicorn app.main:app --reload --port 8000`. API docs are at `http://localhost:8000/docs` and the health check is at `http://localhost:8000/health`. The backend reads `.env` from the `backend/` folder, so copy the root `.env.example` to `backend/.env` (using the `localhost` hosts above) or export the same variables in your shell.
-- **Whole system with Docker Compose:** from the repo root, run `docker compose up --build`. Compose reads the root `.env` and starts Postgres, Redis, the backend, the frontend, and the CV core.
+- **Whole system with Docker Compose:** from the repo root, run `docker compose up --build`. Compose reads the root `.env` and starts Postgres, Redis, the backend, the frontend, and the CV core. Compose does **not** run the CV worker: it runs natively in the `cv_worker` environment with the agent command `python -m cv_worker.redis_worker_agent --project-root . --verbose` (set `MJPEG_PUBLIC_HOST=host.docker.internal` when the backend is in Docker). See `docs/setup.md` and `docs/week6_mvp_runbook.md`.
 
 ### 5. Verify Your Setup (what you can check today)
 
@@ -165,14 +171,16 @@ ruff check .; pytest -q
 # (pytest-asyncio + pytest-cov are installed, so async tests and coverage work too)
 # frontend (from frontend/):
 npm run lint
+npm run build
+npx vitest run
 # (zod + socket.io-client are installed for validation + live events)
-# e2e (from tests/, after browsers are added):
-npx playwright test --list
+# e2e (from tests/, after npm run install:browser):
+npx playwright test
 ```
 
 Use `npm run lint` for the frontend check: it type-checks `src/`. Running `npx tsc --noEmit` from `frontend/` uses the solution `tsconfig.json`, which checks no source files.
 
-`npx playwright test --list` currently reports `No tests found`. The `tests/` folder has no spec files yet, so this is expected until the Security/QA track adds them.
+`npx playwright test` runs the `tests/login-live.smoke.spec.ts` login → live → overview smoke test (1 test). See `docs/setup.md` for the verified results and `docs/week6_mvp_checklist.md` for the items still requiring a live Compose run.
 
 If any of these say `not recognized` or `no such file`, see Troubleshooting below.
 
@@ -212,10 +220,13 @@ npm run lint
 | `cvcore/analytics`, `cvcore/rules` | Counting, lines, zones, rule engine | Mohammed Shataa |
 | `backend/app/api`, `backend/app/services` | REST and WebSocket API | Adel Elzayat |
 | `backend/app/db`, `backend/migrations` | Database models and migrations | Omar Attaa |
-| `frontend/` | React dashboard | Adel Hagag |
+| `frontend/` | React dashboard | Adel Hagag for all pages **except** `frontend/src/Pages/SystemHealth.tsx`, which is owned by the DevOps track |
 | `deploy/`, CI workflows | Docker, Compose, CI | Azzam |
 | `tests/` | End-to-end tests, security checks | Mohammed Samir |
 
+
+> Adel Hagag owns every frontend page except System Health. The DevOps track
+> owns `frontend/src/Pages/SystemHealth.tsx` and its CI/Compose integration.
 
 > `contracts/` is empty today (only a `.gitkeep`). The first contract to add is the CV event schema (what `cv_worker` publishes to Redis) plus the backend OpenAPI. Until then, no track should invent field names — propose them in a PR and get producer + consumer approval.
 
@@ -257,7 +268,7 @@ check off the items below. Nothing is "done" until these are complete.
 ### Before Your First Commit
 
 - [ ] **Run the relevant tests.** Backend: `ruff check .; pytest -q`.
-      Frontend: `npm run lint`. E2E: `npx playwright test --list`.
+      Frontend: `npm run lint` and `npx vitest run`. E2E: `npx playwright test`.
 
 - [ ] **No secrets or large files.** `git status` shows only intended source
       files. `.env`, `.venv/`, `node_modules/`, `*.pt`, and videos are gitignored.

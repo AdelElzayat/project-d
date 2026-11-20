@@ -3,3 +3,7 @@ cvcore/ @AdelElzayat
 backend/app/schemas/ws_messages.py @AdelElzayat
 scripts/mock_publisher.py @AdelElzayat
 cvcore/tests/test_contracts.py @AdelElzayat
+
+# frontend/src/Pages/SystemHealth.tsx is owned by the DevOps track.
+# Add the explicit rule once the DevOps GitHub handle is confirmed; no such
+# handle is recorded in this repository, so none is invented here.

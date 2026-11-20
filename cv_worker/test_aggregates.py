@@ -57,6 +57,35 @@ def test_minute_aggregator_flushes_when_bucket_changes(monkeypatch):
     ].endswith("10:01:00+00:00")
 
 
+def test_minute_aggregator_averages_counts_and_sums_events(monkeypatch):
+    bucket = datetime(2026, 11, 20, 10, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(aggregates, "_minute_bucket", lambda: bucket)
+    aggregator = MinuteAggregator("cam-01")
+
+    aggregator.update(
+        make_analytics(current_counts={0: 2, 2: 1}, zone_counts={"zone-1": {0: 1}}),
+        event_count=1,
+    )
+    aggregator.update(
+        make_analytics(current_counts={0: 1, 2: 3}, zone_counts={}),
+        event_count=0,
+    )
+    aggregator.update(
+        make_analytics(current_counts={0: 3, 2: 2}, zone_counts={"zone-1": {0: 2}}),
+        event_count=2,
+    )
+
+    values = {item["metric_name"]: item["value"] for item in aggregator.flush()}
+    assert values["person_count"] == 2
+    assert values["vehicle_count"] == 2
+    assert values["track_count"] == 4
+    assert values["class_0_count"] == 2
+    assert values["class_2_count"] == 2
+    assert values["zone_zone-1_class_0_count"] == 2
+    assert values["event_count"] == 3
+    assert aggregator.flush() == []
+
+
 def test_minute_aggregator_flush_without_updates_is_empty():
     assert MinuteAggregator("cam-01").flush() == []
 

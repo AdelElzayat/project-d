@@ -60,6 +60,8 @@ def _event_snapshot_paths(db: Session, event_ids: list[str]) -> list[str]:
 
 
 def _delete_files(paths: list[str], snapshot_root: Path | None) -> int:
+    if snapshot_root is None:
+        raise ValueError("snapshot_root is required to delete snapshot files")
     deleted = 0
     for value in dict.fromkeys(paths):
         path = Path(value)
@@ -110,7 +112,7 @@ def run_retention_cleanup(
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--now", type=datetime.fromisoformat)
-    parser.add_argument("--snapshot-root", type=Path)
+    parser.add_argument("--snapshot-root", type=Path, required=True)
     args = parser.parse_args()
     with Session(get_engine()) as db:
         result = run_retention_cleanup(

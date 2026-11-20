@@ -134,6 +134,7 @@ def require_role(*allowed_roles: str):
 
 
 AdminOrOperator = Annotated[User, Depends(require_role("admin", "operator"))]
+Admin = Annotated[User, Depends(require_role("admin"))]
 
 
 @router.post("/auth/login", response_model=TokenResponse)

@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = 7
     login_rate_limit: str = "5/minute"
     retention_default_max_days: int = 30
+    snapshot_root: str | None = None
 
 
 @lru_cache

@@ -13,6 +13,7 @@ from starlette.websockets import WebSocketDisconnect
 from app.api import stream as stream_api
 from app.api.auth import _create_access_token, _create_refresh_token, get_current_user
 from app.db.base import Base
+from app.db.models.user import User
 from app.db.session import get_db
 from app.main import app
 from app.services import worker_agent
@@ -145,14 +146,48 @@ def test_websocket_rejects_connection_without_token():
     assert exc.value.code == 4401
 
 
+def _authed_ws_client():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with factory() as session:
+        session.add(
+            User(
+                user_id="user-1",
+                username="tester",
+                email="tester@example.com",
+                password_hash="hashed",
+                role="admin",
+            )
+        )
+        session.commit()
+
+    def override_get_db():
+        with factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    return TestClient(app), lambda: (
+        app.dependency_overrides.pop(get_db, None),
+        engine.dispose(),
+    )
+
+
 def test_websocket_accepts_valid_access_token():
-    client = TestClient(app)
+    client, cleanup = _authed_ws_client()
     token = _create_access_token("user-1", "admin")
     accepted = False
-    with suppress(CancelledError, asyncio.CancelledError), client.websocket_connect(
-        f"/ws?token={token}"
-    ):
-        accepted = True
+    try:
+        with suppress(CancelledError, asyncio.CancelledError), client.websocket_connect(
+            f"/ws?token={token}"
+        ):
+            accepted = True
+    finally:
+        cleanup()
     assert accepted
 
 
@@ -160,6 +195,33 @@ def test_websocket_rejects_invalid_token():
     client = TestClient(app)
     with pytest.raises(WebSocketDisconnect) as exc, client.websocket_connect("/ws?token=not-a-token"):
         pass
+    assert exc.value.code == 4401
+
+
+def test_websocket_rejects_unknown_user():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+
+    def override_get_db():
+        with factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    client = TestClient(app)
+    token = _create_access_token("missing-user", "admin")
+    try:
+        with pytest.raises(WebSocketDisconnect) as exc, client.websocket_connect(
+            f"/ws?token={token}"
+        ):
+            pass
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        engine.dispose()
     assert exc.value.code == 4401
 
 

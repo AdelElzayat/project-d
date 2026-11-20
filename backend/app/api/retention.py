@@ -1,9 +1,13 @@
+from pathlib import Path
+
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.api.auth import SessionDep
+from app.api.auth import AdminOrOperator, SessionDep
+from app.config import get_settings
 from app.db.models.retention_config import RetentionConfig
+from app.services.retention import run_retention_cleanup
 
 router = APIRouter(prefix="/retention", tags=["retention"])
 
@@ -31,13 +35,15 @@ def _retention_out(config: RetentionConfig) -> dict:
 
 
 @router.get("")
-def list_retention_configs(db: SessionDep):
+def list_retention_configs(db: SessionDep, current_user: AdminOrOperator):
     configs = db.scalars(select(RetentionConfig).order_by(RetentionConfig.event_type)).all()
     return [_retention_out(config) for config in configs]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def create_retention_config(config_data: RetentionConfigCreate, db: SessionDep):
+def create_retention_config(
+    config_data: RetentionConfigCreate, db: SessionDep, current_user: AdminOrOperator
+):
     existing = db.scalar(
         select(RetentionConfig).where(RetentionConfig.event_type == config_data.event_type)
     )
@@ -50,9 +56,23 @@ def create_retention_config(config_data: RetentionConfigCreate, db: SessionDep):
     return _retention_out(config)
 
 
+@router.post("/cleanup")
+def cleanup_retention(db: SessionDep, current_user: AdminOrOperator):
+    snapshot_root = get_settings().snapshot_root
+    if not snapshot_root:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="SNAPSHOT_ROOT is not configured",
+        )
+    return run_retention_cleanup(db, snapshot_root=Path(snapshot_root))
+
+
 @router.patch("/{config_id}")
 def update_retention_config(
-    config_id: str, config_data: RetentionConfigUpdate, db: SessionDep
+    config_id: str,
+    config_data: RetentionConfigUpdate,
+    db: SessionDep,
+    current_user: AdminOrOperator,
 ):
     config = db.get(RetentionConfig, config_id)
     if config is None:
@@ -65,7 +85,7 @@ def update_retention_config(
 
 
 @router.delete("/{config_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_retention_config(config_id: str, db: SessionDep):
+def delete_retention_config(config_id: str, db: SessionDep, current_user: AdminOrOperator):
     config = db.get(RetentionConfig, config_id)
     if config is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Retention config not found")

@@ -8,6 +8,8 @@ from argparse import BooleanOptionalAction, Namespace
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
 
 import cv2
 from redis.exceptions import RedisError
@@ -33,6 +35,18 @@ from cvcore.tracking.trajectory import TrajectoryHistory
 logger = logging.getLogger(__name__)
 FPS_LOG_INTERVAL = 5
 HEARTBEAT_INTERVAL_SECONDS = 2.0
+
+
+def mjpeg_stream_url(args: Namespace, stream: Any) -> str:
+    """Return the stream URL advertised in heartbeats.
+
+    The server keeps binding ``--host``; only the published host changes.
+    """
+    public_host = getattr(args, "mjpeg_public_host", None)
+    if not public_host:
+        return f"{stream.url}/stream.mjpg"
+    port = urlsplit(stream.url).port or args.port
+    return f"http://{str(public_host).strip()}:{port}/stream.mjpg"
 
 
 def resolve_device(value: str) -> str:
@@ -240,8 +254,9 @@ def run_worker(
 
         with MJPEGServer(**stream_options) as stream:
             logger.info("Camera %s loaded %d analytics rules.", args.camera_id, len(config.rules))
+            mjpeg_url = mjpeg_stream_url(args, stream)
             logger.info("Browser viewer: %s/", stream.url)
-            logger.info("MJPEG stream: %s/stream.mjpg", stream.url)
+            logger.info("MJPEG stream: %s", mjpeg_url)
 
             if args.show:
                 cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
@@ -281,7 +296,7 @@ def run_worker(
                         frame_latency_ms=frame_latency_ms,
                         source_connected=capture.connected,
                         detection_ok=detection_ok,
-                        mjpeg_url=f"{stream.url}/stream.mjpg",
+                        mjpeg_url=mjpeg_url,
                         finished=finished,
                     )
                 except RedisError:
@@ -479,11 +494,6 @@ def main() -> None:
         source=None,
         max_frames=None,
         redis_url=os.getenv("REDIS_URL") or parser.get_default("redis_url"),
-    )
-    parser.add_argument(
-        "--backend-url",
-        default=os.getenv("WORKER_BACKEND_URL"),
-        help="Load camera settings and analytics rules from this backend.",
     )
     parser.add_argument(
         "--loop",

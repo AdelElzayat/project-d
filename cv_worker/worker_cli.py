@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from argparse import BooleanOptionalAction
 from pathlib import Path
 
@@ -97,7 +98,17 @@ def build_parser(
         "--redis-url",
         default="redis://localhost:6379/0",
     )
+    parser.add_argument(
+        "--backend-url",
+        default=os.getenv("WORKER_BACKEND_URL"),
+        help="Load camera settings and analytics rules from this backend.",
+    )
     parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument(
+        "--mjpeg-public-host",
+        default=os.getenv("MJPEG_PUBLIC_HOST"),
+        help="Host advertised in MJPEG URLs; the server still binds --host.",
+    )
     parser.add_argument("--port", type=int, default=8001)
     parser.add_argument(
         "--frame-queue-size",

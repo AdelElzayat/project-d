@@ -1,12 +1,16 @@
+import asyncio
+import logging
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
+from redis.exceptions import RedisError
 
-from app.api.auth import AdminOrOperator, CurrentUser, SessionDep
+from app.api.auth import Admin, CurrentUser, SessionDep
 from app.repositories import cameras as camera_repo
-from app.services import worker_agent
+from app.services import worker_agent, worker_status
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -19,18 +23,23 @@ class StartCameraRequest(BaseModel):
 async def _publish(command: dict[str, Any]) -> None:
     try:
         await worker_agent.publish_command(command)
-    except RuntimeError as exc:
+    except (RuntimeError, RedisError) as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
         ) from exc
 
 
+def _log_status_request_error(task: asyncio.Task[None]) -> None:
+    if not task.cancelled() and task.exception() is not None:
+        logger.debug("worker status request failed: %r", task.exception())
+
+
 @router.post("/cameras/{camera_id}/start", status_code=status.HTTP_202_ACCEPTED)
 async def start_camera(
     camera_id: str,
     db: SessionDep,
-    current_user: AdminOrOperator,
+    current_user: Admin,
     request: StartCameraRequest | None = None,
 ):
     data = request or StartCameraRequest()
@@ -59,13 +68,16 @@ async def start_camera(
 
 
 @router.post("/cameras/{camera_id}/stop", status_code=status.HTTP_202_ACCEPTED)
-async def stop_camera(camera_id: str, current_user: AdminOrOperator):
+async def stop_camera(camera_id: str, current_user: Admin):
     await _publish({"action": "stop", "camera_id": camera_id})
     return {"camera_id": camera_id, "action": "stop", "status": "command_sent"}
 
 
 @router.get("/status")
 async def system_status(current_user: CurrentUser):
+    if not worker_status.get_cached_status(None):
+        task = asyncio.create_task(worker_agent.request_status())
+        task.add_done_callback(_log_status_request_error)
     workers = await worker_agent.get_worker_status()
     fps = [
         worker["fps"]

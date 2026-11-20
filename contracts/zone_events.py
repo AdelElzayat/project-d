@@ -39,6 +39,7 @@ class RuleType(str, Enum):
     ZONE_EXIT = "zone_exit"
     IN_ZONE = "in_zone"
     COUNT_THRESHOLD = "count_threshold"
+    UNUSUAL_COUNT = "unusual_count"
     OCCUPANCY_THRESHOLD = "occupancy_threshold"
     DWELL_TIME = "dwell_time"
     STOPPED_TIME = "stopped_time"
@@ -51,6 +52,7 @@ ALERT_RULE_TYPES = frozenset(
         RuleType.IN_ZONE,
         RuleType.DWELL_TIME,
         RuleType.COUNT_THRESHOLD,
+        RuleType.UNUSUAL_COUNT,
         RuleType.OCCUPANCY_THRESHOLD,
     }
 )
@@ -160,6 +162,7 @@ class ZoneConfig(BaseModel):
                 raise ValueError(f"Rule {self.rule_type.value} requires polygon geometry.")
         threshold_rules = {
             RuleType.COUNT_THRESHOLD,
+            RuleType.UNUSUAL_COUNT,
             RuleType.OCCUPANCY_THRESHOLD,
             RuleType.DWELL_TIME,
             RuleType.STOPPED_TIME,

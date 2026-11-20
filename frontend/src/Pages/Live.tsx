@@ -244,7 +244,10 @@ function Live() {
 
     try {
       if (action === 'start') {
-        await startCamera(selectedCameraId);
+        await startCamera(
+          selectedCameraId,
+          selectedCamera?.stream_url ?? undefined,
+        );
       } else {
         await stopCamera(selectedCameraId);
       }

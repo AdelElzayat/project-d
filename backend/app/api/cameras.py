@@ -1,5 +1,6 @@
 import shutil
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import FileResponse
@@ -19,13 +20,29 @@ ALLOWED_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 ALLOWED_STATUSES = {"online", "offline"}
 
 
+def _mask_stream_url(stream_url: str | None) -> str | None:
+    """Mask userinfo in a stream URL without changing the stored value."""
+    if not stream_url:
+        return stream_url
+    try:
+        parts = urlsplit(stream_url)
+    except ValueError:
+        return stream_url
+    if not parts.netloc or "@" not in parts.netloc:
+        return stream_url
+    _, host = parts.netloc.rsplit("@", 1)
+    return urlunsplit(
+        (parts.scheme, f"***:***@{host}", parts.path, parts.query, parts.fragment)
+    )
+
+
 def _camera_out(camera: Camera) -> dict:
     return {
         "camera_id": camera.camera_id,
         "user_id": camera.user_id,
         "name": camera.name,
         "location": camera.location,
-        "stream_url": camera.stream_url,
+        "stream_url": _mask_stream_url(camera.stream_url),
         "reference_image": camera.reference_image,
         "status": camera.status,
         "created_at": camera.created_at.isoformat() if camera.created_at else None,

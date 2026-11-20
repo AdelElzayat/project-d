@@ -421,10 +421,13 @@ export async function acknowledgeAlert(
   );
 }
 
-export async function startCamera(cameraId: string): Promise<void> {
+export async function startCamera(
+  cameraId: string,
+  source?: string,
+): Promise<void> {
   await postJson(
     `/cameras/${encodeURIComponent(cameraId)}/start`,
-    {},
+    source ? { source } : {},
   );
 }
 
