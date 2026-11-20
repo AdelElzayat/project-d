@@ -117,6 +117,23 @@ def test_dwell_timer_restarts_after_track_leaves_zone():
     assert late[0].payload.value == 5
 
 
+def test_dwell_alert_is_debounced_while_track_remains_in_zone():
+    engine = RuleEngine()
+    zone = make_zone(RuleType.DWELL_TIME, rectangle(), threshold=5, cooldown_ms=5000)
+
+    before = engine.evaluate([make_track(1)], [zone], timestamp=0)
+    triggered = engine.evaluate([make_track(1)], [zone], timestamp=5)
+    suppressed = engine.evaluate([make_track(1)], [zone], timestamp=9)
+    rearmed = engine.evaluate([make_track(1)], [zone], timestamp=10)
+
+    assert before == []
+    assert len(triggered) == 1
+    assert triggered[0].payload.event_type == EventType.DWELL_STARTED
+    assert suppressed == []
+    assert len(rearmed) == 1
+    assert rearmed[0].payload.value == 10
+
+
 def test_count_rule_alerts_only_when_count_is_above_threshold():
     engine = RuleEngine()
     zone = make_zone(RuleType.COUNT_THRESHOLD, rectangle(), threshold=2, cooldown_ms=0)
@@ -144,6 +161,22 @@ def test_count_rule_only_counts_tracks_on_the_rule_camera():
     ]
 
     assert engine.evaluate(tracks, [zone], timestamp=0) == []
+
+
+def test_count_alert_is_debounced_until_cooldown_elapses():
+    engine = RuleEngine()
+    zone = make_zone(RuleType.COUNT_THRESHOLD, rectangle(), threshold=1, cooldown_ms=5000)
+    tracks = [make_track(1), make_track(2)]
+
+    first = engine.evaluate(tracks, [zone], timestamp=0)
+    suppressed = engine.evaluate(tracks, [zone], timestamp=4)
+    rearmed = engine.evaluate(tracks, [zone], timestamp=5)
+
+    assert len(first) == 1
+    assert first[0].payload.event_type == EventType.COUNT_INCREMENT
+    assert first[0].payload.value == 2
+    assert suppressed == []
+    assert len(rearmed) == 1
 
 
 def test_debounce_suppresses_repeats_until_cooldown_elapses():
