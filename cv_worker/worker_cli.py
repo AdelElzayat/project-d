@@ -5,8 +5,8 @@ import os
 from argparse import BooleanOptionalAction
 from pathlib import Path
 
-from cv_worker.frame_processor import parse_crop
-from cvcore.detection.settings import DetectorSettings
+from cv_worker.frame_processor import parse_crop, parse_resolution
+from cvcore.detection.settings import MODEL_SIZE_FILES, DetectorSettings
 from cvcore.tracking.settings import TrackerSettings
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -49,7 +49,13 @@ def build_parser(
     parser.add_argument(
         "--model",
         type=Path,
-        default=PROJECT_ROOT / "yolov8n.pt",
+        default=PROJECT_ROOT / MODEL_SIZE_FILES[DEFAULT_DETECTOR.model_size],
+    )
+    parser.add_argument(
+        "--model-size",
+        choices=tuple(MODEL_SIZE_FILES),
+        default=DEFAULT_DETECTOR.model_size,
+        help="YOLO weight size; nano was the fastest size in the benchmark.",
     )
     parser.add_argument("--camera-id", default="camera_1")
     parser.add_argument(
@@ -67,6 +73,19 @@ def build_parser(
         type=parse_classes,
         default=DEFAULT_DETECTOR.classes,
         help="Comma-separated COCO class IDs, or 'all'.",
+    )
+    parser.add_argument(
+        "--frame-skip",
+        type=int,
+        default=DEFAULT_DETECTOR.frame_skip,
+        help="Skip this many captured frames between processed frames.",
+    )
+    parser.add_argument(
+        "--resolution",
+        type=parse_resolution,
+        default=DEFAULT_DETECTOR.resolution,
+        metavar="WxH",
+        help="Resize each frame to this resolution before detection.",
     )
     parser.add_argument(
         "--track-thresh",

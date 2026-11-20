@@ -31,14 +31,18 @@ class FrameCapture:
         retry: bool,
         queue_size: int,
         report_status: Callable[[str], None],
+        frame_skip: int = 0,
     ) -> None:
         if queue_size < 1:
             raise ValueError("queue_size must be at least 1")
+        if frame_skip < 0:
+            raise ValueError("frame_skip must be 0 or greater")
 
         self._source = source
         self._file = Path(source) if isinstance(source, str) and "://" not in source else None
         self._loop = loop
         self._retry = retry
+        self._frame_skip = frame_skip
         self._report_status = report_status
         self._frames: deque[CapturedFrame] = deque(maxlen=queue_size)
         self._condition = Condition()
@@ -110,9 +114,11 @@ class FrameCapture:
                 try:
                     opened = capture.open(self._source)
                     if opened:
-                        fps = capture.get(cv2.CAP_PROP_FPS)
-                        if not isfinite(fps) or fps <= 0:
-                            fps = 30.0
+                        source_fps = capture.get(cv2.CAP_PROP_FPS)
+                        if not isfinite(source_fps) or source_fps <= 0:
+                            source_fps = 30.0
+                        fps = source_fps / (self._frame_skip + 1)
+                        frame_index = 0
                         next_read = monotonic()
 
                         while not self._stop.is_set():
@@ -128,15 +134,21 @@ class FrameCapture:
                             read_frame = True
                             self._set_connected(True)
                             timestamp = (
-                                timestamp + 1 / fps
+                                timestamp + 1 / source_fps
                                 if self._file is not None
                                 else captured_at - started
                             )
-                            self._enqueue(
-                                CapturedFrame(image, fps, pass_id, timestamp, captured_at)
+                            keep_frame = (
+                                self._frame_skip == 0
+                                or frame_index % (self._frame_skip + 1) == 0
                             )
+                            frame_index += 1
+                            if keep_frame:
+                                self._enqueue(
+                                    CapturedFrame(image, fps, pass_id, timestamp, captured_at)
+                                )
                             if self._file is not None:
-                                next_read = max(next_read + 1 / fps, captured_at)
+                                next_read = max(next_read + 1 / source_fps, captured_at)
                                 self._stop.wait(max(0.0, next_read - monotonic()))
                 except cv2.error:
                     interrupted = True

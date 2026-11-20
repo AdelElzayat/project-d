@@ -20,13 +20,24 @@ from cv_worker.aggregates import MinuteAggregator
 from cv_worker.backend_client import BackendClient
 from cv_worker.camera_config import CameraConfig, load_camera_config
 from cv_worker.frame_capture import FrameCapture
-from cv_worker.frame_processor import crop_frame, translate_detections
+from cv_worker.frame_processor import (
+    crop_frame,
+    resize_frame,
+    scale_detections,
+    translate_detections,
+)
 from cv_worker.mjpeg_server import MJPEGServer
 from cv_worker.redis_publisher import RedisPublisher
 from cv_worker.snapshot_capture import SnapshotCapture
 from cv_worker.week2_tracking_demo import draw_tracks
-from cv_worker.worker_cli import PROJECT_ROOT, build_parser, resolve_source
+from cv_worker.worker_cli import (
+    DEFAULT_DETECTOR,
+    PROJECT_ROOT,
+    build_parser,
+    resolve_source,
+)
 from cvcore.analytics.engine import AnalyticsEngine
+from cvcore.detection.settings import MODEL_SIZE_FILES
 from cvcore.detection.yolo import YOLODetector
 from cvcore.rules import RuleEngine
 from cvcore.tracking.bytetrack import ByteTracker
@@ -184,6 +195,8 @@ def run_worker(
     active_pass = None
     user_stopped = False
     crop = getattr(args, "crop", None)
+    frame_skip = getattr(args, "frame_skip", 0)
+    resolution = getattr(args, "resolution", None)
     snapshot_capture = (
         SnapshotCapture(
             getattr(
@@ -268,12 +281,16 @@ def run_worker(
             started = last_log = last_heartbeat = time.monotonic()
             last_logged_frames = heartbeat_frames = 0
             queue_size = args.frame_queue_size
+            capture_options: dict[str, object] = {}
+            if frame_skip:
+                capture_options["frame_skip"] = frame_skip
             capture = FrameCapture(
                 source,
                 loop=loop,
                 retry=retry,
                 queue_size=queue_size,
                 report_status=report_status,
+                **capture_options,
             )
 
             def heartbeat(*, force: bool = False, finished: bool = False) -> None:
@@ -346,6 +363,13 @@ def run_worker(
                         detection_ok = False
                         continue
 
+                    pre_resize_size = (
+                        detection_frame.shape[1],
+                        detection_frame.shape[0],
+                    )
+                    if resolution is not None:
+                        detection_frame = resize_frame(detection_frame, resolution)
+
                     detections, detection_ok = detect_and_report(
                         detector,
                         detection_frame,
@@ -355,6 +379,10 @@ def run_worker(
                     )
                     if detections is None:
                         continue
+                    if resolution is not None:
+                        detections = scale_detections(
+                            detections, resolution, pre_resize_size
+                        )
                     if crop is not None:
                         detections = translate_detections(detections, crop)
 
@@ -504,6 +532,9 @@ def main() -> None:
     args = parser.parse_args()
     args.camera_id = args.camera_id.strip()
 
+    if args.model == PROJECT_ROOT / MODEL_SIZE_FILES[DEFAULT_DETECTOR.model_size]:
+        args.model = PROJECT_ROOT / MODEL_SIZE_FILES[args.model_size]
+
     if args.max_frames is None:
         args.max_frames = 0 if args.backend_url or args.loop else default_max_frames
     if args.loop is None:
@@ -521,6 +552,8 @@ def main() -> None:
         parser.error("--port must be between 1 and 65535.")
     if args.frame_queue_size < 1:
         parser.error("--frame-queue-size must be at least 1.")
+    if args.frame_skip < 0:
+        parser.error("--frame-skip must be 0 or greater.")
     if not 0 <= args.jpeg_quality <= 100:
         parser.error("--jpeg-quality must be between 0 and 100.")
 

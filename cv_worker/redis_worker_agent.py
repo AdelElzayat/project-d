@@ -273,9 +273,18 @@ class RedisWorkerAgent:
         if options.get("confidence") is not None:
             command.extend(["--confidence", str(options["confidence"])])
 
+        frame_skip = options.get("frame_skip")
+        if frame_skip is not None and (
+            not isinstance(frame_skip, int)
+            or isinstance(frame_skip, bool)
+            or frame_skip < 0
+        ):
+            raise ValueError("frame_skip must be a nonnegative integer")
+
         for option, flag in (
             ("frame_queue_size", "--frame-queue-size"),
             ("jpeg_quality", "--jpeg-quality"),
+            ("frame_skip", "--frame-skip"),
         ):
             if options.get(option) is not None:
                 if flag not in self.flags:
@@ -287,6 +296,24 @@ class RedisWorkerAgent:
             if isinstance(classes, (list, tuple)):
                 classes = ",".join(str(item) for item in classes)
             command.extend(["--classes", str(classes)])
+
+        resolution = options.get("resolution")
+        if resolution is not None:
+            if isinstance(resolution, (list, tuple)):
+                if len(resolution) != 2:
+                    raise ValueError("resolution must be WIDTHxHEIGHT")
+                resolution = f"{resolution[0]}x{resolution[1]}"
+            if not isinstance(resolution, str):
+                raise TypeError("resolution must be a string")
+            if "--resolution" not in self.flags:
+                raise RuntimeError("worker.py CLI is missing --resolution")
+            command.extend(["--resolution", resolution])
+
+        model_size = options.get("model_size")
+        if model_size is not None:
+            if "--model-size" not in self.flags:
+                raise RuntimeError("worker.py CLI is missing --model-size")
+            command.extend(["--model-size", str(model_size)])
 
         for option, flag in (
             ("track_thresh", "--track-thresh"),

@@ -254,6 +254,42 @@ def test_start_passes_latency_and_quality_options(tmp_path):
     assert command[command.index("--jpeg-quality") + 1] == "70"
 
 
+def test_camera_quality_and_detection_options_are_forwarded(tmp_path):
+    agent, _, started = make_agent(tmp_path)
+    agent.handle_command(
+        {
+            "action": "start",
+            "camera_id": "camera-1",
+            "source": "one.mp4",
+            "options": {
+                "frame_skip": 2,
+                "resolution": "1280x720",
+                "model_size": "s",
+                "classes": [0, 2],
+            },
+        }
+    )
+    command = started[0].command
+    assert command[command.index("--frame-skip") + 1] == "2"
+    assert command[command.index("--resolution") + 1] == "1280x720"
+    assert command[command.index("--model-size") + 1] == "s"
+    assert command[command.index("--classes") + 1] == "0,2"
+
+
+def test_invalid_frame_skip_is_rejected_before_spawn(tmp_path):
+    agent, _, started = make_agent(tmp_path)
+    with pytest.raises(ValueError, match="frame_skip"):
+        agent.handle_command(
+            {
+                "action": "start",
+                "camera_id": "camera-1",
+                "source": "one.mp4",
+                "options": {"frame_skip": -1},
+            }
+        )
+    assert started == []
+
+
 def test_restart_replaces_the_existing_pipeline(tmp_path):
     agent, _, started = make_agent(tmp_path)
     command = {"action": "start", "camera_id": "camera-1", "source": "one.mp4"}

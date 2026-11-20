@@ -1,4 +1,5 @@
 import json
+import sys
 from argparse import Namespace
 from time import monotonic
 
@@ -413,6 +414,89 @@ def test_worker_crops_detection_and_preserves_full_frame_coordinates(monkeypatch
     assert len(publisher.frames) == 1
     tracks = publisher.frames[0][0].tracks
     assert tracks[0].bbox == (3.0, 4.0, 5.0, 6.0)
+
+
+class ResolutionFrameCapture:
+    def __init__(self, source, *, loop, retry, queue_size, report_status):
+        self.connected = True
+        self.dropped_frames = 0
+        self._frames = iter(
+            [CapturedFrame(np.zeros((8, 8, 3), dtype=np.uint8), 30.0, 0, 1.0, monotonic())]
+        )
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return None
+
+    def read(self, *, timeout):
+        return next(self._frames)
+
+
+class ResolutionRecordingDetector:
+    def __init__(self, **kwargs):
+        self.shapes = []
+
+    def detect(self, frame, camera_id):
+        self.shapes.append(frame.shape[:2])
+        return [
+            Detection(
+                camera_id=camera_id,
+                class_id=0,
+                confidence=0.9,
+                bbox=(0.0, 0.0, 4.0, 2.0),
+            )
+        ]
+
+
+def test_worker_uses_configured_resolution_and_restores_coordinates(monkeypatch):
+    publisher = FakePublisher("redis://localhost:6379/0")
+    args = make_worker_args(max_frames=1, resolution=(4, 2))
+    detector = ResolutionRecordingDetector()
+
+    monkeypatch.setattr(worker, "RedisPublisher", lambda redis_url: publisher)
+    monkeypatch.setattr(worker, "YOLODetector", lambda **kwargs: detector)
+    monkeypatch.setattr(worker, "MJPEGServer", FakeStream)
+    monkeypatch.setattr(worker, "FrameCapture", ResolutionFrameCapture)
+    monkeypatch.setattr(worker, "draw_tracks", lambda frame, tracks, trajectories: frame)
+    monkeypatch.setattr(worker, "draw_analytics", lambda frame, result, analytics: frame)
+
+    worker.run_worker(args, "sample.mp4", CameraConfig(), loop=False, retry=False)
+
+    assert detector.shapes == [(2, 4)]
+    assert publisher.frames[0][0].tracks[0].bbox == (0.0, 0.0, 8.0, 8.0)
+
+
+def test_worker_main_applies_selected_model_size(monkeypatch):
+    selected = {}
+    source = worker.PROJECT_ROOT / "cv_worker" / "videos" / "sample.mp4"
+    monkeypatch.setattr(
+        worker,
+        "run_worker",
+        lambda args, source, config, **kwargs: selected.update(model=args.model),
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["worker", "--model-size", "s", "--source", str(source), "--max-frames", "1"],
+    )
+
+    worker.main()
+
+    assert selected["model"].name == "yolov8s.pt"
+
+
+def test_worker_cli_defaults_follow_benchmark_selection():
+    from cv_worker.worker_cli import build_parser
+
+    args = build_parser().parse_args([])
+
+    assert args.model.name == "yolov8n.pt"
+    assert args.model_size == "n"
+    assert args.frame_skip == 0
+    assert args.resolution is None
+    assert args.classes == (0, 2)
 
 
 def test_publish_frame_forwards_zone_counts():

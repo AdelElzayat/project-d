@@ -54,6 +54,29 @@ def test_bounded_queue_drops_oldest_frames(tmp_path, monkeypatch):
         statuses.get_nowait()
 
 
+def test_frame_skip_keeps_every_nth_frame(tmp_path, monkeypatch):
+    source = tmp_path / "sample.mp4"
+    source.touch()
+    capture = FiniteCapture()
+    monkeypatch.setattr(frame_capture.cv2, "VideoCapture", lambda: capture)
+
+    with FrameCapture(
+        str(source),
+        loop=False,
+        retry=False,
+        queue_size=2,
+        report_status=lambda _: None,
+        frame_skip=2,
+    ) as reader:
+        assert capture.released.wait(2)
+        frames = [reader.read(timeout=1), reader.read(timeout=1)]
+        assert [int(frame.image[0, 0, 0]) for frame in frames] == [0, 3]
+        assert all(frame.fps == pytest.approx(1000 / 3) for frame in frames)
+        assert reader.dropped_frames == 0
+        with pytest.raises(StopIteration):
+            reader.read(timeout=1)
+
+
 class EndlessCapture:
     def open(self, _):
         return True
