@@ -7,6 +7,7 @@ import {
   BellRing,
   Camera,
   CircleHelp,
+  HeartPulse,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -82,6 +83,11 @@ export default function Layout() {
           <NavLink to="/alerts">
             <BellRing size={18} />
             Alerts
+          </NavLink>
+
+          <NavLink to="/system-health">
+            <HeartPulse size={18} />
+            System Health
           </NavLink>
 
           <NavLink to="/editor">

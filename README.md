@@ -143,19 +143,19 @@ Copy the committed example and edit locally:
 Copy-Item .env.example .env
 ```
 
-Root `.env.example` provides `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`, `REDIS_URL`, `DATABASE_URL`, `CREDENTIAL_KEY` and `VITE_API_BASE_URL`. Native Windows processes use `localhost` hosts; Docker Compose uses service names (`postgres`, `redis`).
+Root `.env.example` provides `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`, `REDIS_URL`, `DATABASE_URL`, `CREDENTIAL_KEY` and `VITE_API_BASE_URL`. The committed values use Docker Compose service names (`postgres`, `redis`). For a native backend, change `POSTGRES_HOST` to `localhost`, `REDIS_URL` to `redis://localhost:6379`, and the database host inside `DATABASE_URL` to `localhost`. Keep the service names when running with Docker Compose.
 
 > Do not commit these files. Run `git status` before every commit and make sure no `.env` shows up.
 
 ### 4. Start the Development Servers
 
-- **Frontend:** `cd frontend`, then `npm run dev`.
-- **Backend:** *(Not available yet. This section will be filled in once the backend entry point exists.)*
-- **Whole system with Docker Compose:** *(Not available yet. It will be added by the DevOps track as `deploy/compose.yaml`.)*
+- **Frontend:** `cd frontend`, then `npm run dev`. Open `http://localhost:5173`.
+- **Backend:** `cd backend`, activate `.venv`, then `uvicorn app.main:app --reload --port 8000`. API docs are at `http://localhost:8000/docs` and the health check is at `http://localhost:8000/health`. The backend reads `.env` from the `backend/` folder, so copy the root `.env.example` to `backend/.env` (using the `localhost` hosts above) or export the same variables in your shell.
+- **Whole system with Docker Compose:** from the repo root, run `docker compose up --build`. Compose reads the root `.env` and starts Postgres, Redis, the backend, the frontend, and the CV core.
 
 ### 5. Verify Your Setup (what you can check today)
 
-Even with no app code yet, you can confirm your tools work (all verified installed):
+You can confirm your tools work (all verified installed):
 
 ```powershell
 py --version        # expect Python 3.13.x
@@ -164,11 +164,15 @@ node --version      # expect >= 20
 ruff check .; pytest -q
 # (pytest-asyncio + pytest-cov are installed, so async tests and coverage work too)
 # frontend (from frontend/):
-npx tsc --noEmit
+npm run lint
 # (zod + socket.io-client are installed for validation + live events)
 # e2e (from tests/, after browsers are added):
 npx playwright test --list
 ```
+
+Use `npm run lint` for the frontend check: it type-checks `src/`. Running `npx tsc --noEmit` from `frontend/` uses the solution `tsconfig.json`, which checks no source files.
+
+`npx playwright test --list` currently reports `No tests found`. The `tests/` folder has no spec files yet, so this is expected until the Security/QA track adds them.
 
 If any of these say `not recognized` or `no such file`, see Troubleshooting below.
 
@@ -186,7 +190,7 @@ node --version      # expect >= 20
 ruff check .; pytest -q
 
 # From frontend/:
-npx tsc --noEmit
+npm run lint
 ```
 
 **Confirmation checklist:**
@@ -253,7 +257,7 @@ check off the items below. Nothing is "done" until these are complete.
 ### Before Your First Commit
 
 - [ ] **Run the relevant tests.** Backend: `ruff check .; pytest -q`.
-      Frontend: `npx tsc --noEmit`. E2E: `npx playwright test --list`.
+      Frontend: `npm run lint`. E2E: `npx playwright test --list`.
 
 - [ ] **No secrets or large files.** `git status` shows only intended source
       files. `.env`, `.venv/`, `node_modules/`, `*.pt`, and videos are gitignored.
@@ -358,7 +362,7 @@ If you are not sure which version is right, ask the person who changed the other
 - **Wrong Python version in the `.venv`:** delete the `.venv` folder and recreate it with `py -3.13 -m venv .venv`.
 - **`pip install` fails with a version error:** you are probably on Python 3.14. Use 3.13.
 - **Packages installed globally by mistake:** you forgot to activate the environment. Check that `(.venv)` is in your prompt.
-- **`npm run dev` shows missing `index.html`:** that is expected — the `dev` script runs `vite`, the app entry is not scaffolded yet. Wait for the Frontend track PR, do not edit `package.json` by hand.
+- **`npm run dev` cannot find `index.html`:** make sure you are in `frontend/` and that `npm install` completed. The app entry is `frontend/index.html`; do not edit `package.json` by hand.
 - **Anything else:** ask in the group chat and include the full error message.
 
 ---

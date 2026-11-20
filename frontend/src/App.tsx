@@ -13,6 +13,7 @@ import Layout from './Layouts/Layout';
 
 import Login from './Pages/Login';
 import Overview from './Pages/Overview';
+import SystemHealth from './Pages/SystemHealth';
 import Dashboard from './Pages/Dashboard';
 import Cameras from './Pages/Cameras';
 import CameraDetails from './Pages/CameraDetails';
@@ -48,6 +49,11 @@ export default function App() {
             <Route element={<AlertNotificationsProvider />}>
               <Route element={<Layout />}>
                 <Route path="/overview" element={<Overview />} />
+
+                <Route
+                  path="/system-health"
+                  element={<SystemHealth />}
+                />
 
                 <Route path="/dashboard" element={<Dashboard />} />
 
