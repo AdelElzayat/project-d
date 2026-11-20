@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,6 +20,7 @@ from app.api.users import router as users_router
 from app.api.websocket import router as websocket_router
 from app.api.zones import router as zones_router
 from app.config import get_settings
+from app.services.alerts import alert_message, persist_alert_message
 from app.services.event_broadcaster import manager
 from app.services.events import persist_message
 from app.services.redis_subscriber import RedisSubscriber
@@ -27,18 +29,30 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 
 
+async def _process_redis_message(message: dict[str, Any]) -> None:
+    if message.get("type") == "event" and settings.database_url:
+        try:
+            stored = await asyncio.to_thread(persist_message, message)
+            if stored is None:
+                return
+        except (SQLAlchemyError, ValidationError) as exc:
+            logger.warning("failed to persist Redis event: %s", exc)
+            return
+    elif message.get("type") == "alert" and settings.database_url:
+        try:
+            stored_alert = await asyncio.to_thread(persist_alert_message, message)
+            if stored_alert is None:
+                return
+            message = alert_message(stored_alert)
+        except (SQLAlchemyError, ValidationError) as exc:
+            logger.warning("failed to persist Redis alert: %s", exc)
+            return
+    await manager.broadcast(message)
+
+
 async def _forward_redis_messages(subscriber: RedisSubscriber) -> None:
     while True:
-        message = await subscriber.queue.get()
-        if message.get("type") == "event" and settings.database_url:
-            try:
-                stored = await asyncio.to_thread(persist_message, message)
-                if stored is None:
-                    continue
-            except (SQLAlchemyError, ValidationError) as exc:
-                logger.warning("failed to persist Redis event: %s", exc)
-                continue
-        await manager.broadcast(message)
+        await _process_redis_message(await subscriber.queue.get())
 
 
 @asynccontextmanager

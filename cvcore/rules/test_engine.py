@@ -2,6 +2,7 @@ import pytest
 
 from contracts.tracking import Track
 from contracts.zone_events import (
+    AlertSeverity,
     EventType,
     LineGeometry,
     PolygonGeometry,
@@ -65,6 +66,48 @@ def test_restricted_zone_emits_alert_for_track_inside_zone():
     assert alerts[0].payload.track_id == 1
     assert alerts[0].payload.zone_id == "zone-1"
     assert alerts[0].payload.source == "rule_engine"
+
+
+def test_zone_exit_rule_alerts_after_track_leaves_zone():
+    engine = RuleEngine()
+    zone = make_zone(RuleType.ZONE_EXIT, rectangle(), cooldown_ms=0)
+
+    assert engine.evaluate([make_track(1)], [zone], timestamp=0) == []
+    exited = engine.evaluate(
+        [make_track(1, x=200, y=200)], [zone], timestamp=1
+    )
+
+    assert len(exited) == 1
+    assert exited[0].payload.event_type == EventType.EXITED_ZONE
+    assert exited[0].payload.track_id == 1
+
+
+def test_occupancy_threshold_uses_count_alert_path():
+    engine = RuleEngine()
+    zone = make_zone(
+        RuleType.OCCUPANCY_THRESHOLD, rectangle(), threshold=1, cooldown_ms=0
+    )
+
+    alerts = engine.evaluate(
+        [make_track(1), make_track(2)], [zone], timestamp=0
+    )
+
+    assert len(alerts) == 1
+    assert alerts[0].payload.rule_type == RuleType.OCCUPANCY_THRESHOLD
+    assert alerts[0].payload.event_type == EventType.COUNT_INCREMENT
+    assert alerts[0].payload.value == 2
+
+
+def test_alert_severity_can_be_configured_through_rule_metadata():
+    engine = RuleEngine()
+    zone = make_zone(
+        RuleType.ZONE_ENTRY, rectangle(), cooldown_ms=0
+    ).model_copy(update={"metadata": {"severity": "critical"}})
+
+    alerts = engine.evaluate([make_track(1)], [zone], timestamp=0)
+
+    assert len(alerts) == 1
+    assert alerts[0].payload.severity == AlertSeverity.CRITICAL
 
 
 def test_in_zone_rule_is_treated_as_restricted_zone():

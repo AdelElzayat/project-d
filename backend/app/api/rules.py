@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.api.auth import SessionDep
 from app.db.models.rule_config import RuleConfig
-from contracts.zone_events import AlertSeverity, RuleType
+from contracts.zone_events import ALERT_RULE_TYPES, AlertSeverity, RuleType
 
 router = APIRouter(prefix="/rules", tags=["rules"])
 
@@ -30,6 +30,13 @@ class RuleConfigCreate(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
+    def validate_rule_type(self) -> "RuleConfigCreate":
+        if self.rule_type not in ALERT_RULE_TYPES:
+            supported = ", ".join(sorted(rule.value for rule in ALERT_RULE_TYPES))
+            raise ValueError(f"Rule type must be one of: {supported}.")
+        return self
+
+    @model_validator(mode="after")
     def validate_threshold(self) -> "RuleConfigCreate":
         if self.rule_type in _threshold_rules and self.threshold is None:
             raise ValueError(f"Rule {self.rule_type.value} requires a threshold.")
@@ -47,6 +54,13 @@ class RuleConfigUpdate(BaseModel):
     cooldown_ms: int | None = Field(default=None, ge=0)
     severity: AlertSeverity | None = None
     metadata: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def validate_rule_type(self) -> "RuleConfigUpdate":
+        if self.rule_type is not None and self.rule_type not in ALERT_RULE_TYPES:
+            supported = ", ".join(sorted(rule.value for rule in ALERT_RULE_TYPES))
+            raise ValueError(f"Rule type must be one of: {supported}.")
+        return self
 
     @model_validator(mode="after")
     def validate_threshold(self) -> "RuleConfigUpdate":

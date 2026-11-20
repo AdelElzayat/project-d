@@ -6,8 +6,10 @@ from shapely.geometry import Point, Polygon
 
 from contracts.tracking import Track
 from contracts.zone_events import (
+    ALERT_RULE_TYPES,
     Alert,
     AlertPayload,
+    AlertSeverity,
     EventType,
     PolygonGeometry,
     RuleType,
@@ -18,10 +20,8 @@ from cvcore.tracking.trajectory import bbox_reference_point
 DEFAULT_REARM_SECONDS = 60.0
 
 _RESTRICTED_ZONE_RULES = {RuleType.ZONE_ENTRY, RuleType.IN_ZONE}
-_SUPPORTED_RULES = _RESTRICTED_ZONE_RULES | {
-    RuleType.DWELL_TIME,
-    RuleType.COUNT_THRESHOLD,
-}
+_SUPPORTED_RULES = set(ALERT_RULE_TYPES)
+SUPPORTED_ALERT_RULE_TYPES = frozenset(_SUPPORTED_RULES)
 
 _DebounceKey = tuple[str, str, str, int | None]
 
@@ -31,6 +31,7 @@ class RuleEngine:
         self.rearm_seconds = _validated_number(rearm_seconds, "rearm_seconds")
         self._last_triggered: dict[_DebounceKey, float] = {}
         self._dwell_started_at: dict[tuple[str, str, str, int], float] = {}
+        self._inside_zone: dict[_DebounceKey, bool] = {}
 
     def evaluate(
         self,
@@ -70,6 +71,12 @@ class RuleEngine:
                 alerts.extend(
                     self._evaluate_restricted_zone(rule, inside, now, rearm_seconds)
                 )
+            elif rule.rule_type == RuleType.ZONE_EXIT:
+                alerts.extend(
+                    self._evaluate_zone_exit(
+                        rule, relevant, inside, now, rearm_seconds
+                    )
+                )
             elif rule.rule_type == RuleType.DWELL_TIME:
                 alerts.extend(
                     self._evaluate_dwell(
@@ -86,6 +93,7 @@ class RuleEngine:
     def reset(self) -> None:
         self._last_triggered.clear()
         self._dwell_started_at.clear()
+        self._inside_zone.clear()
 
     def _evaluate_restricted_zone(
         self,
@@ -101,6 +109,37 @@ class RuleEngine:
                 alerts.append(
                     _make_alert(rule, track, EventType.ENTERED_ZONE, 1, 1)
                 )
+        return alerts
+
+    def _evaluate_zone_exit(
+        self,
+        rule: ZoneConfig,
+        relevant: list[tuple[Track, tuple[float, float]]],
+        inside: list[tuple[Track, tuple[float, float]]],
+        timestamp: float,
+        rearm_seconds: float,
+    ) -> list[Alert]:
+        inside_ids = {track.track_id for track, _ in inside}
+        relevant_ids = {track.track_id for track, _ in relevant}
+        alerts: list[Alert] = []
+
+        for track, _ in relevant:
+            key = _debounce_key(rule, track.track_id)
+            was_inside = self._inside_zone.get(key)
+            is_inside = track.track_id in inside_ids
+            self._inside_zone[key] = is_inside
+            if was_inside is True and not is_inside and self._triggered(
+                key, timestamp, rearm_seconds
+            ):
+                alerts.append(
+                    _make_alert(rule, track, EventType.EXITED_ZONE, 1, 1)
+                )
+
+        rule_prefix = _debounce_key(rule, None)[:-1]
+        for key in list(self._inside_zone):
+            if key[:-1] == rule_prefix and key[-1] not in relevant_ids:
+                self._inside_zone.pop(key, None)
+
         return alerts
 
     def _evaluate_dwell(
@@ -212,6 +251,7 @@ def _make_alert(
     threshold: float,
 ) -> Alert:
     title, description = _alert_text(rule, track, event_type, value, threshold)
+    severity = _alert_severity(rule)
     return Alert(
         camera_id=rule.camera_id,
         payload=AlertPayload(
@@ -219,6 +259,7 @@ def _make_alert(
             zone_id=rule.zone_id,
             rule_type=rule.rule_type,
             event_type=event_type,
+            severity=severity,
             title=title,
             description=description,
             track_id=track.track_id if track is not None else None,
@@ -252,12 +293,27 @@ def _alert_text(
             f"(threshold {threshold:.1f})."
         )
         return title, description
+    if event_type == EventType.EXITED_ZONE:
+        title = f"Restricted zone exit: {rule.name}"
+        description = (
+            f"Track {track.track_id} left restricted zone "
+            f"{rule.name} on camera {rule.camera_id}."
+        )
+        return title, description
     title = f"Count threshold exceeded: {rule.name}"
     description = (
         f"{value} objects are inside zone {rule.name} on camera "
         f"{rule.camera_id} (threshold {threshold:.1f})."
     )
     return title, description
+
+
+def _alert_severity(rule: ZoneConfig) -> AlertSeverity:
+    configured = rule.metadata.get("severity", AlertSeverity.WARNING.value)
+    try:
+        return AlertSeverity(configured)
+    except (TypeError, ValueError):
+        return AlertSeverity.WARNING
 
 
 _DEFAULT_ENGINE = RuleEngine()

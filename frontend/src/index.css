@@ -1265,6 +1265,42 @@ button {
   font-size: 11px;
 }
 
+.worker-health {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #f1f4f9;
+  color: #68748a;
+  font-weight: 600;
+}
+
+.worker-health i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.worker-health.online {
+  background: #eaf8f1;
+  color: #15803d;
+}
+
+.worker-health.online i {
+  background: #22b981;
+}
+
+.worker-health.offline {
+  background: #fff1f0;
+  color: #b42318;
+}
+
+.worker-health.offline i {
+  background: #f04438;
+}
+
 .status-dot,
 .tiny-status,
 .camera-live i,
@@ -3183,6 +3219,21 @@ button {
   background: #1e293b !important;
   border-color: #334155 !important;
   color: #e5e7eb !important;
+}
+
+.dark .worker-health {
+  background: #263449;
+  color: #cbd5e1;
+}
+
+.dark .worker-health.online {
+  background: #143a2c;
+  color: #86efac;
+}
+
+.dark .worker-health.offline {
+  background: #452126;
+  color: #fca5a5;
 }
 
 @media (max-width: 900px) {

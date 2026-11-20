@@ -44,6 +44,18 @@ class RuleType(str, Enum):
     STOPPED_TIME = "stopped_time"
 
 
+ALERT_RULE_TYPES = frozenset(
+    {
+        RuleType.ZONE_ENTRY,
+        RuleType.ZONE_EXIT,
+        RuleType.IN_ZONE,
+        RuleType.DWELL_TIME,
+        RuleType.COUNT_THRESHOLD,
+        RuleType.OCCUPANCY_THRESHOLD,
+    }
+)
+
+
 class AlertSeverity(str, Enum):
     INFO = "info"
     WARNING = "warning"

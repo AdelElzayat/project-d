@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.db.models.alert import Alert
+from app.db.session import get_engine
 from contracts.zone_events import Alert as ContractAlert
 
 
@@ -37,6 +38,14 @@ def persist_alert(db: Session, contract_alert: ContractAlert) -> Alert:
     db.commit()
     db.refresh(alert)
     return alert
+
+
+def persist_alert_message(message: dict[str, Any]) -> Alert | None:
+    if message.get("type") != "alert":
+        return None
+    contract_alert = ContractAlert.model_validate(message)
+    with Session(get_engine()) as db:
+        return persist_alert(db, contract_alert)
 
 
 def alert_message(alert: Alert) -> dict[str, Any]:

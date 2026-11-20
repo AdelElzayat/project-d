@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from cv_worker.frame_processor import parse_crop
 from cvcore.detection.settings import DetectorSettings
 from cvcore.tracking.settings import TrackerSettings
 
@@ -102,6 +103,13 @@ def build_parser(
         type=int,
         default=2,
         help="Maximum buffered frames. The oldest frame drops when the queue fills.",
+    )
+    parser.add_argument(
+        "--crop",
+        type=parse_crop,
+        default=None,
+        metavar="X,Y,W,H",
+        help="Detect only inside this original-frame region; analytics stay in full-frame coordinates.",
     )
     parser.add_argument(
         "--show",

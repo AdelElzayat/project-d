@@ -10,7 +10,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
-    include: [],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     failOnEmpty: false,
     throwError: false,
   },

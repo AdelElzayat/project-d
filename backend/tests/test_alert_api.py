@@ -1,15 +1,19 @@
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import app.main as app_main
 from app.db.base import Base
+from app.db.models.alert import Alert
 from app.db.session import get_db
 from app.main import app
 from app.schemas.ws_messages import ServerMessage
+from app.services import alerts as alert_service
 from app.services.event_broadcaster import manager
 
 
@@ -154,3 +158,62 @@ def test_rule_config_requires_threshold_for_threshold_rules(client: TestClient):
         json={"camera_id": "cam-01", "name": "Crowd", "rule_type": "count_threshold"},
     )
     assert response.status_code == 422
+
+
+def test_rule_config_rejects_rule_without_alert_support(client: TestClient):
+    response = client.post(
+        "/rules",
+        json={"camera_id": "cam-01", "name": "Crossing", "rule_type": "line_crossing"},
+    )
+    assert response.status_code == 422
+
+
+def test_persist_alert_message_is_idempotent(monkeypatch):
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    monkeypatch.setattr(alert_service, "get_engine", lambda: engine)
+
+    first = alert_service.persist_alert_message(_alert_message())
+    second = alert_service.persist_alert_message(_alert_message())
+
+    assert first is not None and second is not None
+    assert first.alert_id == second.alert_id == "alert-1"
+    with Session(engine) as db:
+        assert db.scalar(select(func.count()).select_from(Alert)) == 1
+    engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_process_redis_message_persists_alert_before_broadcast(monkeypatch):
+    monkeypatch.setattr(app_main.settings, "database_url", "sqlite://")
+    stored = Alert(
+        alert_id="alert-1",
+        camera_id="cam-01",
+        zone_id="zone-1",
+        rule_type="zone_entry",
+        event_type="entered_zone",
+        severity="warning",
+        title="Restricted zone activity",
+        description="Track entered the zone.",
+        status="active",
+        triggered_at=datetime(2026, 11, 20, 10, 0, tzinfo=timezone.utc),
+        track_id=7,
+        source="rule_engine",
+        alert_metadata={},
+    )
+
+    with (
+        patch.object(app_main, "persist_alert_message", return_value=stored) as persist,
+        patch.object(app_main.manager, "broadcast", new_callable=AsyncMock) as broadcast,
+    ):
+        await app_main._process_redis_message(_alert_message())
+
+    persist.assert_called_once()
+    message = broadcast.await_args.args[0]
+    assert message["type"] == "alert"
+    assert message["payload"]["alert_id"] == "alert-1"
+    assert message["payload"]["status"] == "active"

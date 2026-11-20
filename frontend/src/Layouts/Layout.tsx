@@ -17,9 +17,11 @@ import {
 } from 'lucide-react';
 
 import { useAuth } from '../auth/AuthContext';
+import { useWorkerHealth } from '../state/AlertContext';
 
 export default function Layout() {
   const { logout } = useAuth();
+  const { cameras: workers, onlineCount } = useWorkerHealth();
   const navigate = useNavigate();
   const [darkMode, setDarkMode] = useState(false);
 
@@ -127,6 +129,16 @@ export default function Layout() {
           </div>
 
           <div className="topbar-right">
+            {workers.length > 0 && (
+              <span
+                className={`worker-health ${onlineCount > 0 ? 'online' : 'offline'}`}
+                title="Worker heartbeat status"
+              >
+                <i />
+                {onlineCount}/{workers.length} workers
+              </span>
+            )}
+
             <span className="status-dot" />
             Demo environment
 

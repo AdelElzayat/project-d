@@ -16,6 +16,7 @@ from contracts.analytics import AnalyticsResult
 from contracts.tracking import FrameResult
 from cv_worker.camera_config import CameraConfig, load_camera_config
 from cv_worker.frame_capture import FrameCapture
+from cv_worker.frame_processor import crop_frame, translate_detections
 from cv_worker.mjpeg_server import MJPEGServer
 from cv_worker.redis_publisher import RedisPublisher
 from cv_worker.week2_tracking_demo import draw_tracks
@@ -165,6 +166,7 @@ def run_worker(
     active_size = None
     active_pass = None
     user_stopped = False
+    crop = getattr(args, "crop", None)
 
     with closing(RedisPublisher(redis_url=args.redis_url)) as publisher:
         publisher.ping()
@@ -281,15 +283,25 @@ def run_worker(
                         active_size = (width, height)
                         active_pass = captured.pass_id
 
+                    try:
+                        detection_frame = crop_frame(frame, crop) if crop else frame
+                    except ValueError as error:
+                        if detection_ok is not False:
+                            report_status("crop_failure", error=str(error))
+                        detection_ok = False
+                        continue
+
                     detections, detection_ok = detect_and_report(
                         detector,
-                        frame,
+                        detection_frame,
                         args.camera_id,
                         was_ok=detection_ok,
                         report_status=report_status,
                     )
                     if detections is None:
                         continue
+                    if crop is not None:
+                        detections = translate_detections(detections, crop)
 
                     result = tracker.update(detections, camera_id=args.camera_id)
                     tracks = result.tracks

@@ -328,3 +328,76 @@ def test_worker_publishes_alerts_statuses_and_heartbeats(monkeypatch):
     }
     assert published.heartbeats
     assert published.heartbeats[-1]["finished"] is True
+
+
+class CropRecordingDetector:
+    def __init__(self, **kwargs):
+        self.shapes = []
+
+    def detect(self, frame, camera_id):
+        self.shapes.append(frame.shape[:2])
+        return [
+            Detection(
+                camera_id=camera_id,
+                class_id=0,
+                confidence=0.9,
+                bbox=(1.0, 1.0, 3.0, 3.0),
+            )
+        ]
+
+
+class CropFrameCapture:
+    def __init__(self, source, *, loop, retry, queue_size, report_status):
+        self.connected = True
+        self.dropped_frames = 0
+        self._frames = iter(
+            [CapturedFrame(np.zeros((10, 10, 3), dtype=np.uint8), 30.0, 0, 1.0, monotonic())]
+        )
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return None
+
+    def read(self, *, timeout):
+        return next(self._frames)
+
+
+def test_worker_crops_detection_and_preserves_full_frame_coordinates(monkeypatch):
+    args = Namespace(
+        camera_id="cam-01",
+        redis_url="redis://localhost:6379/0",
+        model=None,
+        confidence=0.25,
+        classes=None,
+        device="cpu",
+        host="127.0.0.1",
+        port=8001,
+        show=False,
+        open_browser=False,
+        max_frames=1,
+        exit_on_end=True,
+        frame_queue_size=2,
+        crop=(2, 3, 4, 4),
+        track_thresh=0.5,
+        low_thresh=0.1,
+        match_thresh=0.8,
+        max_time_lost=30,
+    )
+    publisher = FakePublisher(args.redis_url)
+    detector = CropRecordingDetector()
+
+    monkeypatch.setattr(worker, "RedisPublisher", lambda redis_url: publisher)
+    monkeypatch.setattr(worker, "YOLODetector", lambda **kwargs: detector)
+    monkeypatch.setattr(worker, "MJPEGServer", FakeStream)
+    monkeypatch.setattr(worker, "FrameCapture", CropFrameCapture)
+    monkeypatch.setattr(worker, "draw_tracks", lambda frame, tracks, trajectories: frame)
+    monkeypatch.setattr(worker, "draw_analytics", lambda frame, result, analytics: frame)
+
+    worker.run_worker(args, "sample.mp4", CameraConfig(), loop=False, retry=False)
+
+    assert detector.shapes == [(4, 4)]
+    assert len(publisher.frames) == 1
+    tracks = publisher.frames[0][0].tracks
+    assert tracks[0].bbox == (3.0, 4.0, 5.0, 6.0)

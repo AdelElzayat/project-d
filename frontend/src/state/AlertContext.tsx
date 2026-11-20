@@ -14,6 +14,10 @@ import { Link, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { getApiBaseUrl, type AlertRecord } from '../Services/api';
 import { connectWebSocket, type ServerMessage } from '../Services/websocket';
+import {
+  countOnlineWorkers,
+  type CameraWorkerHealth,
+} from './workerHealth';
 
 type AlertNotificationsContextType = {
   alerts: AlertRecord[];
@@ -22,6 +26,55 @@ type AlertNotificationsContextType = {
 
 const AlertNotificationsContext =
   createContext<AlertNotificationsContextType | null>(null);
+
+type WorkerHealthContextType = {
+  cameras: CameraWorkerHealth[];
+  onlineCount: number;
+};
+
+const WorkerHealthContext =
+  createContext<WorkerHealthContextType | null>(null);
+
+function updateWorkerHealth(
+  previous: Record<string, CameraWorkerHealth>,
+  message: ServerMessage,
+): Record<string, CameraWorkerHealth> {
+  const cameraId = message.camera_id;
+  if (!cameraId) {
+    return previous;
+  }
+
+  const current = previous[cameraId] ?? { cameraId };
+
+  if (message.type === 'camera_status') {
+    return {
+      ...previous,
+      [cameraId]: {
+        ...current,
+        status: {
+          eventType: String(message.payload.event_type ?? 'unknown'),
+          timestamp: message.timestamp,
+          details: message.payload,
+        },
+      },
+    };
+  }
+
+  if (message.type === 'heartbeat') {
+    return {
+      ...previous,
+      [cameraId]: {
+        ...current,
+        heartbeat: {
+          timestamp: message.timestamp,
+          payload: message.payload,
+        },
+      },
+    };
+  }
+
+  return previous;
+}
 
 function alertFromMessage(message: ServerMessage): AlertRecord | null {
   const payload = message.payload;
@@ -108,10 +161,15 @@ export function AlertNotificationsProvider({
 }) {
   const { isAuthenticated } = useAuth();
   const [alerts, setAlerts] = useState<AlertRecord[]>([]);
+  const [workerHealth, setWorkerHealth] = useState<
+    Record<string, CameraWorkerHealth>
+  >({});
+  const [healthTick, setHealthTick] = useState(0);
 
   useEffect(() => {
     if (!isAuthenticated) {
       setAlerts([]);
+      setWorkerHealth({});
       return;
     }
 
@@ -120,6 +178,7 @@ export function AlertNotificationsProvider({
       ? apiBase.replace(/^https/, 'wss')
       : apiBase.replace(/^http/, 'ws');
     const socket = connectWebSocket(`${wsBase}/ws`, (message) => {
+      setWorkerHealth((previous) => updateWorkerHealth(previous, message));
       if (message.type !== 'alert') {
         return;
       }
@@ -141,6 +200,15 @@ export function AlertNotificationsProvider({
     return () => socket.close();
   }, [isAuthenticated]);
 
+  useEffect(() => {
+    if (!isAuthenticated) {
+      return;
+    }
+
+    const timer = window.setInterval(() => setHealthTick((tick) => tick + 1), 5000);
+    return () => window.clearInterval(timer);
+  }, [isAuthenticated]);
+
   const dismissAlert = useCallback((alertId: string) => {
     setAlerts((previous) =>
       previous.filter((item) => item.alert_id !== alertId),
@@ -152,11 +220,24 @@ export function AlertNotificationsProvider({
     [alerts, dismissAlert],
   );
 
+  const healthValue = useMemo(() => {
+    const cameras = Object.values(workerHealth).sort((left, right) =>
+      left.cameraId.localeCompare(right.cameraId),
+    );
+
+    return {
+      cameras,
+      onlineCount: countOnlineWorkers(cameras),
+    };
+  }, [workerHealth, healthTick]);
+
   return (
-    <AlertNotificationsContext.Provider value={value}>
-      {children ?? <Outlet />}
-      <AlertToasts alerts={alerts} onDismiss={dismissAlert} />
-    </AlertNotificationsContext.Provider>
+    <WorkerHealthContext.Provider value={healthValue}>
+      <AlertNotificationsContext.Provider value={value}>
+        {children ?? <Outlet />}
+        <AlertToasts alerts={alerts} onDismiss={dismissAlert} />
+      </AlertNotificationsContext.Provider>
+    </WorkerHealthContext.Provider>
   );
 }
 
@@ -166,6 +247,18 @@ export function useAlertNotifications() {
   if (!context) {
     throw new Error(
       'useAlertNotifications must be used inside AlertNotificationsProvider',
+    );
+  }
+
+  return context;
+}
+
+export function useWorkerHealth() {
+  const context = useContext(WorkerHealthContext);
+
+  if (!context) {
+    throw new Error(
+      'useWorkerHealth must be used inside AlertNotificationsProvider',
     );
   }
 
