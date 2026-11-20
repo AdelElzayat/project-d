@@ -59,6 +59,11 @@ export default function Layout() {
         <div className="workspace-label">WORKSPACE</div>
 
         <nav className="side-nav">
+          <NavLink to="/overview">
+            <Activity size={18} />
+            Overview
+          </NavLink>
+
           <NavLink to="/dashboard">
             <LayoutDashboard size={18} />
             Dashboard

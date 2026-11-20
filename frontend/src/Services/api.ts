@@ -71,6 +71,23 @@ export function hasSession(): boolean {
   return Boolean(getToken());
 }
 
+export type CurrentUser = {
+  user_id: string;
+  username: string;
+  email: string;
+  role: string;
+};
+
+export async function fetchCurrentUser(): Promise<CurrentUser> {
+  const response = await authorizedFetch('/auth/me');
+
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  return (await response.json()) as CurrentUser;
+}
+
 async function errorMessage(response: Response): Promise<string> {
   try {
     const body = (await response.json()) as { detail?: unknown };
@@ -404,6 +421,20 @@ export async function acknowledgeAlert(
   );
 }
 
+export async function startCamera(cameraId: string): Promise<void> {
+  await postJson(
+    `/cameras/${encodeURIComponent(cameraId)}/start`,
+    {},
+  );
+}
+
+export async function stopCamera(cameraId: string): Promise<void> {
+  await postJson(
+    `/cameras/${encodeURIComponent(cameraId)}/stop`,
+    {},
+  );
+}
+
 export async function postForm<T>(
   path: string,
   form: FormData,
@@ -450,4 +481,48 @@ export async function fetchHealth(): Promise<unknown> {
     throw new Error(`Health check failed: ${response.status}`);
   }
   return response.json();
+}
+
+export type WorkerStatus = {
+  camera_id: string;
+  status: string;
+  fps: number | null;
+  last_frame_at: string | null;
+  mjpeg_url?: string | null;
+  processed_frames?: number | null;
+  timestamp?: string | null;
+};
+
+export type SystemStatus = {
+  workers: WorkerStatus[];
+  worker_count: number;
+  online_workers: number;
+  fps: number;
+  last_frame_at: string | null;
+};
+
+export async function fetchSystemStatus(): Promise<SystemStatus> {
+  const response = await authorizedFetch('/status');
+
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  return (await response.json()) as SystemStatus;
+}
+
+export type EventStats = {
+  total: number;
+  by_type: Record<string, number>;
+  by_camera: Record<string, number>;
+};
+
+export async function fetchEventStats(): Promise<EventStats> {
+  const response = await authorizedFetch('/events/stats');
+
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  return (await response.json()) as EventStats;
 }

@@ -8,6 +8,7 @@ import {
 
 import {
   clearTokens,
+  fetchCurrentUser,
   hasSession,
   login as apiLogin,
   NetworkError,
@@ -21,6 +22,7 @@ export type LoginResult =
 
 type AuthContextType = {
   isAuthenticated: boolean;
+  role: string | null;
   login: (username: string, password: string) => Promise<LoginResult>;
   logout: () => void;
 };
@@ -37,15 +39,42 @@ export function AuthProvider({
       localStorage.getItem('visionops-auth') === 'true' &&
       hasSession(),
   );
+  const [role, setRole] = useState<string | null>(null);
 
   useEffect(
     () =>
       onUnauthorized(() => {
         localStorage.removeItem('visionops-auth');
+        setRole(null);
         setIsAuthenticated(false);
       }),
     [],
   );
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setRole(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    fetchCurrentUser()
+      .then((user) => {
+        if (!cancelled) {
+          setRole(user.role);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRole(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
 
   async function login(username: string, password: string): Promise<LoginResult> {
     if (!username.trim() || !password.trim()) {
@@ -79,12 +108,13 @@ export function AuthProvider({
   function logout() {
     clearTokens();
     localStorage.removeItem('visionops-auth');
+    setRole(null);
     setIsAuthenticated(false);
   }
 
   return (
     <AuthContext.Provider
-      value={{ isAuthenticated, login, logout }}
+      value={{ isAuthenticated, role, login, logout }}
     >
       {children}
     </AuthContext.Provider>
