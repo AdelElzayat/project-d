@@ -53,6 +53,32 @@ def counts_per_zone(
     )
 
 
+@router.get("/zone-entry-exit")
+def zone_entry_exit_analytics(
+    db: SessionDep,
+    current_user: CurrentUser,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    camera_id: str | None = None,
+):
+    return analytics_repo.zone_entry_exit_analytics(
+        db, since=since, until=until, camera_id=camera_id
+    )
+
+
+@router.get("/dwell-time")
+def dwell_time_analytics(
+    db: SessionDep,
+    current_user: CurrentUser,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    camera_id: str | None = None,
+):
+    return analytics_repo.dwell_time_analytics(
+        db, since=since, until=until, camera_id=camera_id
+    )
+
+
 @router.get("/alerts-per-day")
 def alerts_per_day(
     db: SessionDep,

@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
 from contracts.analytics import AnalyticsResult
+from contracts.zone_events import EventType
 
 VEHICLE_CLASSES = (1, 2, 3, 5, 7)
 
@@ -15,7 +16,7 @@ def _metric_name(value: str) -> str:
 
 def _summarize(name: str, samples: list[int]) -> int:
     """Reduce one minute's samples to the value reported for a metric."""
-    if name == "event_count":
+    if name == "event_count" or name.endswith("_entries") or name.endswith("_exits"):
         return sum(samples)
     return round(sum(samples) / len(samples))
 
@@ -54,6 +55,20 @@ class MinuteAggregator:
         for zone_id, zone_counts in analytics.zone_counts.items():
             for class_id, count in zone_counts.items():
                 self._add(f"zone_{zone_id}_class_{class_id}_count", count)
+        entry_counts: dict[str, int] = {}
+        exit_counts: dict[str, int] = {}
+        for event in analytics.events:
+            zone_id = event.payload.zone_id
+            if not zone_id:
+                continue
+            if event.payload.event_type == EventType.ENTERED_ZONE:
+                entry_counts[zone_id] = entry_counts.get(zone_id, 0) + 1
+            elif event.payload.event_type == EventType.EXITED_ZONE:
+                exit_counts[zone_id] = exit_counts.get(zone_id, 0) + 1
+        for zone_id, count in entry_counts.items():
+            self._add(f"zone_{zone_id}_entries", count)
+        for zone_id, count in exit_counts.items():
+            self._add(f"zone_{zone_id}_exits", count)
         self._add("event_count", event_count)
         return ready
 

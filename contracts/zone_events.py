@@ -29,6 +29,7 @@ class EventType(str, Enum):
     DWELL_STARTED = "dwell_started"
     DWELL_ENDED = "dwell_ended"
     STOPPED = "stopped"
+    SPEED_LIMIT_EXCEEDED = "speed_limit_exceeded"
 
 
 class RuleType(str, Enum):
@@ -43,6 +44,7 @@ class RuleType(str, Enum):
     OCCUPANCY_THRESHOLD = "occupancy_threshold"
     DWELL_TIME = "dwell_time"
     STOPPED_TIME = "stopped_time"
+    SPEED_LIMIT = "speed_limit"
 
 
 ALERT_RULE_TYPES = frozenset(
@@ -54,6 +56,7 @@ ALERT_RULE_TYPES = frozenset(
         RuleType.COUNT_THRESHOLD,
         RuleType.UNUSUAL_COUNT,
         RuleType.OCCUPANCY_THRESHOLD,
+        RuleType.SPEED_LIMIT,
     }
 )
 
@@ -147,7 +150,7 @@ class ZoneConfig(BaseModel):
     threshold: int | float | None = Field(
         default=None,
         ge=0,
-        description="Object count for count/occupancy rules; seconds for time-based rules.",
+        description="Object count for count/occupancy rules; seconds for time-based rules; speed for speed-limit rules.",
     )
     cooldown_ms: int | None = Field(default=None, ge=0)
     metadata: dict[str, Any] = Field(default_factory=dict)
@@ -166,6 +169,7 @@ class ZoneConfig(BaseModel):
             RuleType.OCCUPANCY_THRESHOLD,
             RuleType.DWELL_TIME,
             RuleType.STOPPED_TIME,
+            RuleType.SPEED_LIMIT,
         }
         if self.rule_type in threshold_rules and self.threshold is None:
             raise ValueError(f"Rule {self.rule_type.value} requires a threshold.")

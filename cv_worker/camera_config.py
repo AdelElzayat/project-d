@@ -20,6 +20,7 @@ SUPPORTED_RULES = {
     RuleType.COUNT_THRESHOLD,
     RuleType.UNUSUAL_COUNT,
     RuleType.OCCUPANCY_THRESHOLD,
+    RuleType.SPEED_LIMIT,
 }
 
 

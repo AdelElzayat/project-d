@@ -12,6 +12,8 @@ from app.repositories.analytics import (
     counts_over_time,
     counts_per_class,
     counts_per_zone,
+    dwell_time_analytics,
+    zone_entry_exit_analytics,
 )
 from app.services.retention import run_retention_cleanup
 
@@ -209,6 +211,79 @@ def test_retention_cleanup_removes_expired_events_snapshots_and_files(
     assert not orphan_file.exists()
     assert not metadata_file.exists()
     assert kept_file.exists()
+
+
+def test_zone_entry_exit_and_dwell_time_analytics(db_session):
+    db_session.add_all(
+        [
+            _event("ze1", _dt(2026, 11, 20, 10, 0), event_type="entered_zone", zone_id="z1"),
+            _event("ze2", _dt(2026, 11, 20, 10, 1), event_type="exited_zone", zone_id="z1"),
+            _event("ze3", _dt(2026, 11, 20, 10, 2), event_type="entered_zone", zone_id="z1"),
+            _event(
+                "ze4",
+                _dt(2026, 11, 20, 10, 3),
+                event_type="entered_zone",
+                zone_id="z2",
+                camera_id="cam-002",
+            ),
+            _event(
+                "d1",
+                _dt(2026, 11, 20, 10, 4),
+                event_type="dwell_ended",
+                zone_id="z1",
+                event_metadata={"dwell_duration_seconds": 4.0},
+            ),
+            _event(
+                "d2",
+                _dt(2026, 11, 20, 10, 5),
+                event_type="dwell_ended",
+                zone_id="z1",
+                event_metadata={"dwell_duration_seconds": 2.0},
+            ),
+            _event(
+                "d3",
+                _dt(2026, 11, 20, 10, 6),
+                event_type="dwell_ended",
+                zone_id="z2",
+                camera_id="cam-002",
+                event_metadata={"dwell_duration_seconds": 5.0},
+            ),
+        ]
+    )
+    db_session.commit()
+
+    assert zone_entry_exit_analytics(db_session) == [
+        {"zone_id": "z1", "entries": 2, "exits": 1},
+        {"zone_id": "z2", "entries": 1, "exits": 0},
+    ]
+    assert zone_entry_exit_analytics(db_session, camera_id="cam-001") == [
+        {"zone_id": "z1", "entries": 2, "exits": 1}
+    ]
+    assert dwell_time_analytics(db_session) == [
+        {
+            "zone_id": "z1",
+            "dwell_events": 2,
+            "total_dwell_seconds": 6.0,
+            "average_dwell_seconds": 3.0,
+            "max_dwell_seconds": 4.0,
+        },
+        {
+            "zone_id": "z2",
+            "dwell_events": 1,
+            "total_dwell_seconds": 5.0,
+            "average_dwell_seconds": 5.0,
+            "max_dwell_seconds": 5.0,
+        },
+    ]
+    assert dwell_time_analytics(db_session, camera_id="cam-002") == [
+        {
+            "zone_id": "z2",
+            "dwell_events": 1,
+            "total_dwell_seconds": 5.0,
+            "average_dwell_seconds": 5.0,
+            "max_dwell_seconds": 5.0,
+        }
+    ]
 
 
 def test_retention_delete_files_requires_snapshot_root(db_session, tmp_path: Path):

@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from io import BytesIO
 
 from contracts.analytics import AnalyticsResult
+from contracts.zone_events import Event, EventPayload, EventType
 from cv_worker import aggregates, backend_client
 from cv_worker.aggregates import MinuteAggregator
 from cv_worker.backend_client import BackendClient
@@ -55,6 +56,40 @@ def test_minute_aggregator_flushes_when_bucket_changes(monkeypatch):
     assert next(item for item in final if item["metric_name"] == "person_count")[
         "bucket_start"
     ].endswith("10:01:00+00:00")
+
+
+def test_minute_aggregator_reports_zone_entry_and_exit_counts(monkeypatch):
+    bucket = datetime(2026, 11, 20, 10, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(aggregates, "_minute_bucket", lambda: bucket)
+    aggregator = MinuteAggregator("cam-01")
+    event = Event(
+        camera_id="cam-01",
+        timestamp=bucket,
+        payload=EventPayload(
+            event_type=EventType.ENTERED_ZONE,
+            event_id="evt-1",
+            zone_id="zone-1",
+        ),
+    )
+    exited = Event(
+        camera_id="cam-01",
+        timestamp=bucket,
+        payload=EventPayload(
+            event_type=EventType.EXITED_ZONE,
+            event_id="evt-2",
+            zone_id="zone-1",
+        ),
+    )
+    analytics = make_analytics().model_copy(
+        update={"events": [event, exited, exited], "zone_counts": {"zone-1": {0: 1}}}
+    )
+
+    aggregator.update(analytics, event_count=3)
+    values = {item["metric_name"]: item["value"] for item in aggregator.flush()}
+
+    assert values["zone_zone-1_entries"] == 1
+    assert values["zone_zone-1_exits"] == 2
+    assert values["event_count"] == 3
 
 
 def test_minute_aggregator_averages_counts_and_sums_events(monkeypatch):

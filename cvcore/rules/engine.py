@@ -1,4 +1,4 @@
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from math import isfinite
 from uuid import uuid4
 
@@ -44,9 +44,11 @@ class RuleEngine:
         rules: Iterable[ZoneConfig],
         *,
         timestamp: float,
+        track_speeds: Mapping[tuple[str, int], float] | None = None,
     ) -> list[Alert]:
         now = _validated_number(timestamp, "timestamp")
         prepared = _prepare_tracks(tracks)
+        speeds = dict(track_speeds or {})
         alerts: list[Alert] = []
 
         for rule in rules:
@@ -91,6 +93,12 @@ class RuleEngine:
             elif rule.rule_type in _COUNT_RULES:
                 alerts.extend(
                     self._evaluate_count(rule, inside, now, rearm_seconds)
+                )
+            elif rule.rule_type == RuleType.SPEED_LIMIT:
+                alerts.extend(
+                    self._evaluate_speed_limit(
+                        rule, inside, now, rearm_seconds, speeds
+                    )
                 )
 
         return alerts
@@ -209,6 +217,35 @@ class RuleEngine:
             )
         ]
 
+    def _evaluate_speed_limit(
+        self,
+        rule: ZoneConfig,
+        inside: list[tuple[Track, tuple[float, float]]],
+        timestamp: float,
+        rearm_seconds: float,
+        speeds: Mapping[tuple[str, int], float],
+    ) -> list[Alert]:
+        threshold = _validated_number(rule.threshold, "threshold")
+        alerts: list[Alert] = []
+        for track, _ in inside:
+            speed = speeds.get((track.camera_id, track.track_id))
+            if speed is None or not isfinite(speed) or speed <= threshold:
+                continue
+            if not self._triggered(
+                _debounce_key(rule, track.track_id), timestamp, rearm_seconds
+            ):
+                continue
+            alerts.append(
+                _make_alert(
+                    rule,
+                    track,
+                    EventType.SPEED_LIMIT_EXCEEDED,
+                    float(speed),
+                    threshold,
+                )
+            )
+        return alerts
+
     def _triggered(
         self,
         key: _DebounceKey,
@@ -305,6 +342,14 @@ def _alert_text(
             f"{rule.name} on camera {rule.camera_id}."
         )
         return title, description
+    if event_type == EventType.SPEED_LIMIT_EXCEEDED:
+        title = f"Speed limit exceeded: {rule.name}"
+        track_id = track.track_id if track is not None else "unknown"
+        description = (
+            f"Track {track_id} reached {value:.1f} km/h in zone {rule.name} "
+            f"on camera {rule.camera_id} (threshold {threshold:.1f} km/h)."
+        )
+        return title, description
     title = f"Count threshold exceeded: {rule.name}"
     description = (
         f"{value} objects are inside zone {rule.name} on camera "
@@ -329,8 +374,11 @@ def evaluate_rules(
     rules: Iterable[ZoneConfig],
     *,
     timestamp: float,
+    track_speeds: Mapping[tuple[str, int], float] | None = None,
 ) -> list[Alert]:
-    return _DEFAULT_ENGINE.evaluate(tracks, rules, timestamp=timestamp)
+    return _DEFAULT_ENGINE.evaluate(
+        tracks, rules, timestamp=timestamp, track_speeds=track_speeds
+    )
 
 
 def reset_rules() -> None:

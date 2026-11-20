@@ -13,6 +13,7 @@ _threshold_rules = {
     RuleType.OCCUPANCY_THRESHOLD,
     RuleType.DWELL_TIME,
     RuleType.STOPPED_TIME,
+    RuleType.SPEED_LIMIT,
 }
 
 

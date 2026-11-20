@@ -360,3 +360,48 @@ def test_rejects_non_finite_bbox_and_negative_timestamp():
 def test_rejects_negative_rearm_seconds():
     with pytest.raises(ValueError):
         RuleEngine(rearm_seconds=-1)
+
+
+def test_speed_limit_rule_alerts_when_track_exceeds_threshold():
+    engine = RuleEngine()
+    zone = make_zone(
+        RuleType.SPEED_LIMIT, rectangle(), threshold=30.0, cooldown_ms=0
+    )
+
+    alerts = engine.evaluate(
+        [make_track(1)],
+        [zone],
+        timestamp=0,
+        track_speeds={("camera-1", 1): 42.5},
+    )
+
+    assert len(alerts) == 1
+    alert = alerts[0].payload
+    assert alert.rule_type == RuleType.SPEED_LIMIT
+    assert alert.event_type == EventType.SPEED_LIMIT_EXCEEDED
+    assert alert.track_id == 1
+    assert alert.value == pytest.approx(42.5)
+    assert alert.threshold == 30.0
+
+
+def test_speed_limit_rule_ignores_tracks_below_threshold_or_outside_zone():
+    engine = RuleEngine()
+    zone = make_zone(
+        RuleType.SPEED_LIMIT, rectangle(), threshold=30.0, cooldown_ms=0
+    )
+
+    below = engine.evaluate(
+        [make_track(1)],
+        [zone],
+        timestamp=0,
+        track_speeds={("camera-1", 1): 25.0},
+    )
+    outside = engine.evaluate(
+        [make_track(1, x=200, y=200)],
+        [zone],
+        timestamp=1,
+        track_speeds={("camera-1", 1): 45.0},
+    )
+
+    assert below == []
+    assert outside == []

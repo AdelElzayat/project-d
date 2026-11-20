@@ -441,13 +441,22 @@ def run_worker(
                     analytics = analytics_engine.process(
                         tracks, zones=zones, timestamp=result.timestamp,
                     )
-                    alerts = rule_engine.evaluate(tracks, zones, timestamp=result.timestamp)
                     speed_estimates = (
                         speed_estimator.update(
                             tracks, timestamp=result.timestamp, frame=result.frame_id
                         )
                         if speed_estimator is not None
                         else []
+                    )
+                    track_speeds = {
+                        (estimate.camera_id, estimate.track_id): estimate.real_speed_kph
+                        for estimate in speed_estimates
+                    }
+                    alerts = rule_engine.evaluate(
+                        tracks,
+                        zones,
+                        timestamp=result.timestamp,
+                        track_speeds=track_speeds,
                     )
                     if snapshot_capture is not None and analytics.events:
                         snapshot_path = snapshot_capture.save(
