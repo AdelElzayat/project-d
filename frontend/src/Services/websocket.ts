@@ -1,3 +1,5 @@
+import { getToken } from "./api";
+
 export interface LiveTrack {
   id: string;
   className: string;
@@ -48,7 +50,11 @@ export function connectWebSocket(
   onClose?: () => void,
   onError?: () => void,
 ) {
-  const socket = new WebSocket(url);
+  const token = getToken();
+  const authenticatedUrl = token
+    ? `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`
+    : url;
+  const socket = new WebSocket(authenticatedUrl);
 
   socket.onopen = () => {
     console.log("WebSocket connected");

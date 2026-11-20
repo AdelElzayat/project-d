@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.aggregates import router as aggregates_router
 from app.api.alerts import router as alerts_router
 from app.api.auth import router as auth_router
 from app.api.cameras import router as cameras_router
@@ -16,8 +17,10 @@ from app.api.health import router as health_router
 from app.api.lines import router as lines_router
 from app.api.retention import router as retention_router
 from app.api.rules import router as rules_router
+from app.api.stream import router as stream_router
 from app.api.users import router as users_router
 from app.api.websocket import router as websocket_router
+from app.api.workers import router as workers_router
 from app.api.zones import router as zones_router
 from app.config import get_settings
 from app.services.alerts import alert_message, persist_alert_message
@@ -83,6 +86,9 @@ app.add_middleware(
 
 app.include_router(health_router)
 app.include_router(cameras_router)
+app.include_router(workers_router)
+app.include_router(stream_router)
+app.include_router(aggregates_router)
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(zones_router)

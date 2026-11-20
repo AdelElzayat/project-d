@@ -4,9 +4,11 @@ import asyncio
 import json
 import logging
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+from jwt import PyJWTError
 from pydantic import ValidationError
 
+from app.api.auth import _decode_token
 from app.schemas.ws_messages import ClientAction, ClientMessage, ServerMessage
 from app.services.event_broadcaster import manager
 
@@ -15,6 +17,12 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _clients: dict[WebSocket, set[str]] = {}
+
+
+def _bearer_token(authorization: str | None) -> str | None:
+    if authorization and authorization.lower().startswith("bearer "):
+        return authorization[7:].strip()
+    return None
 
 
 def _handle_client_message(
@@ -32,7 +40,22 @@ def _handle_client_message(
 
 
 @router.websocket("/ws")
-async def websocket_gateway(websocket: WebSocket) -> None:
+async def websocket_gateway(
+    websocket: WebSocket, token: str | None = Query(default=None)
+) -> None:
+    auth_token = token or _bearer_token(websocket.headers.get("authorization"))
+    if not auth_token:
+        await websocket.close(code=4401, reason="Missing access token")
+        return
+    try:
+        payload = _decode_token(auth_token)
+    except PyJWTError:
+        await websocket.close(code=4401, reason="Invalid access token")
+        return
+    if payload.get("type") != "access" or not payload.get("sub"):
+        await websocket.close(code=4401, reason="Invalid access token")
+        return
+
     queue = await manager.connect(websocket)
     _clients[websocket] = set()
     task_broadcast = asyncio.create_task(queue.get())
