@@ -16,7 +16,7 @@ def _metric_name(value: str) -> str:
 
 def _summarize(name: str, samples: list[int]) -> int:
     """Reduce one minute's samples to the value reported for a metric."""
-    if name == "event_count" or name.endswith("_entries") or name.endswith("_exits"):
+    if name == "event_count" or name.endswith(("_entries", "_exits")):
         return sum(samples)
     return round(sum(samples) / len(samples))
 
