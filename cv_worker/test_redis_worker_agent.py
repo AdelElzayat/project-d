@@ -1,6 +1,7 @@
 import json
 import subprocess
 
+from cv_worker.redis_publisher import heartbeat_key
 from cv_worker.redis_worker_agent import RedisWorkerAgent
 
 
@@ -191,6 +192,48 @@ def test_status_reports_running_cameras_without_credentials(tmp_path):
     message = redis.messages[-1][1]
     assert message["status"] == "running_cameras"
     assert "secret" not in json.dumps(message)
+
+
+def test_status_reports_mjpeg_url_and_latency_metrics(tmp_path):
+    agent, redis, _ = make_agent(tmp_path)
+    agent.handle_command(
+        {"action": "start", "camera_id": "camera-1", "source": "one.mp4"}
+    )
+    redis.values[heartbeat_key("camera-1")] = json.dumps(
+        {
+            "payload": {
+                "fps": 12.5,
+                "frame_latency_ms": 40.0,
+                "queue_delay_ms": 30.0,
+                "dropped_frames": 2,
+            }
+        }
+    )
+
+    agent.handle_command({"action": "status"})
+    message = redis.messages[-1][1]
+    assert message["status"] == "running_cameras"
+    camera = message["cameras"][0]
+    assert camera["mjpeg_url"] == "http://127.0.0.1:18765/stream.mjpg"
+    assert camera["fps"] == 12.5
+    assert camera["frame_latency_ms"] == 40.0
+    assert camera["queue_delay_ms"] == 30.0
+    assert camera["dropped_frames"] == 2
+
+
+def test_start_passes_latency_and_quality_options(tmp_path):
+    agent, _, started = make_agent(tmp_path)
+    agent.handle_command(
+        {
+            "action": "start",
+            "camera_id": "camera-1",
+            "source": "one.mp4",
+            "options": {"frame_queue_size": 1, "jpeg_quality": 70},
+        }
+    )
+    command = started[0].command
+    assert command[command.index("--frame-queue-size") + 1] == "1"
+    assert command[command.index("--jpeg-quality") + 1] == "70"
 
 
 def test_restart_replaces_the_existing_pipeline(tmp_path):

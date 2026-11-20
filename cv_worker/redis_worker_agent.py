@@ -19,6 +19,7 @@ from typing import Any
 
 from redis.exceptions import RedisError
 
+from cv_worker.redis_publisher import heartbeat_key
 from cv_worker.worker_cli import available_flags
 
 logger = logging.getLogger(__name__)
@@ -112,6 +113,30 @@ class RedisWorkerAgent:
 
     def _registry_key(self, camera_id: str) -> str:
         return f"worker:running:{_safe_name(camera_id)}"
+
+    def _mjpeg_url(self, port: int | None) -> str | None:
+        if port is None:
+            return None
+        host = "127.0.0.1" if self.mjpeg_host in {"0.0.0.0", "::"} else self.mjpeg_host
+        return f"http://{host}:{port}/stream.mjpg"
+
+    def _camera_metrics(self, camera_id: str) -> dict[str, Any]:
+        try:
+            raw = self.redis.get(heartbeat_key(camera_id))
+        except (AttributeError, RedisError, OSError):
+            return {}
+        if isinstance(raw, bytes):
+            raw = raw.decode("utf-8")
+        if not isinstance(raw, str):
+            return {}
+        try:
+            payload = json.loads(raw).get("payload", {})
+        except (AttributeError, TypeError, ValueError):
+            return {}
+        if not isinstance(payload, dict):
+            return {}
+        keys = ("fps", "frame_latency_ms", "queue_delay_ms", "dropped_frames")
+        return {key: payload[key] for key in keys if key in payload}
 
     def _register(self, camera_id: str, details: dict[str, Any]) -> None:
         try:
@@ -215,6 +240,15 @@ class RedisWorkerAgent:
         if options.get("confidence") is not None:
             command.extend(["--confidence", str(options["confidence"])])
 
+        for option, flag in (
+            ("frame_queue_size", "--frame-queue-size"),
+            ("jpeg_quality", "--jpeg-quality"),
+        ):
+            if options.get(option) is not None:
+                if flag not in self.flags:
+                    raise RuntimeError(f"worker.py CLI is missing {flag}")
+                command.extend([flag, str(options[option])])
+
         classes = options.get("classes")
         if classes is not None:
             if isinstance(classes, (list, tuple)):
@@ -277,6 +311,7 @@ class RedisWorkerAgent:
                     pid=existing["process"].pid,
                     source=_redact(existing["source"]),
                     port=existing.get("port"),
+                    mjpeg_url=self._mjpeg_url(existing.get("port")),
                 )
                 return
             self.stop_camera(camera_id, reason="restart")
@@ -288,6 +323,7 @@ class RedisWorkerAgent:
                 "already_running",
                 external=True,
                 owner=owner,
+                mjpeg_url=self._mjpeg_url(owner.get("port")),
             )
             return
 
@@ -327,6 +363,7 @@ class RedisWorkerAgent:
             {
                 "pid": process.pid,
                 "port": port,
+                "mjpeg_url": self._mjpeg_url(port),
                 "source": _redact(resolved_source),
                 "started_at": self.workers[camera_id]["started_at"],
             },
@@ -337,6 +374,7 @@ class RedisWorkerAgent:
             pid=process.pid,
             source=_redact(resolved_source),
             port=port,
+            mjpeg_url=self._mjpeg_url(port),
             log_path=str(log_path),
             command=[_redact(part) for part in command],
         )
@@ -397,8 +435,10 @@ class RedisWorkerAgent:
                         "camera_id": running_id,
                         "pid": worker["pid"],
                         "port": worker["port"],
+                        "mjpeg_url": self._mjpeg_url(worker.get("port")),
                         "source": _redact(worker["source"]),
                         "started_at": worker["started_at"],
+                        **self._camera_metrics(running_id),
                     }
                     for running_id, worker in self.workers.items()
                 ],
@@ -420,6 +460,7 @@ class RedisWorkerAgent:
                     return_code=return_code,
                     source=_redact(worker["source"]),
                     port=worker.get("port"),
+                    mjpeg_url=self._mjpeg_url(worker.get("port")),
                     log_path=worker["log_path"],
                 )
                 logger.warning(

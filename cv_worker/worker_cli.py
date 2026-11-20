@@ -105,6 +105,12 @@ def build_parser(
         help="Maximum buffered frames. The oldest frame drops when the queue fills.",
     )
     parser.add_argument(
+        "--jpeg-quality",
+        type=int,
+        default=85,
+        help="JPEG quality for the MJPEG stream (0-100).",
+    )
+    parser.add_argument(
         "--crop",
         type=parse_crop,
         default=None,

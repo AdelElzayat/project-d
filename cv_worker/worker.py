@@ -199,7 +199,11 @@ def run_worker(
         analytics_engine = AnalyticsEngine()
         rule_engine = RuleEngine()
 
-        with MJPEGServer(host=args.host, port=args.port) as stream:
+        stream_options: dict[str, object] = {"host": args.host, "port": args.port}
+        if hasattr(args, "jpeg_quality"):
+            stream_options["jpeg_quality"] = args.jpeg_quality
+
+        with MJPEGServer(**stream_options) as stream:
             logger.info("Camera %s loaded %d analytics rules.", args.camera_id, len(config.rules))
             logger.info("Browser viewer: %s/", stream.url)
             logger.info("MJPEG stream: %s/stream.mjpg", stream.url)
@@ -242,6 +246,7 @@ def run_worker(
                         frame_latency_ms=frame_latency_ms,
                         source_connected=capture.connected,
                         detection_ok=detection_ok,
+                        mjpeg_url=f"{stream.url}/stream.mjpg",
                         finished=finished,
                     )
                 except RedisError:
@@ -444,6 +449,8 @@ def main() -> None:
         parser.error("--port must be between 1 and 65535.")
     if args.frame_queue_size < 1:
         parser.error("--frame-queue-size must be at least 1.")
+    if not 0 <= args.jpeg_quality <= 100:
+        parser.error("--jpeg-quality must be between 0 and 100.")
 
     config = CameraConfig()
 
