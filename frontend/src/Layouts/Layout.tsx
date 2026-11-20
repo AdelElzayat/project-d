@@ -4,6 +4,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Activity,
   Bell,
+  BellRing,
   Camera,
   CircleHelp,
   LayoutDashboard,
@@ -69,6 +70,11 @@ export default function Layout() {
           <NavLink to="/events">
             <Bell size={18} />
             Events
+          </NavLink>
+
+          <NavLink to="/alerts">
+            <BellRing size={18} />
+            Alerts
           </NavLink>
 
           <NavLink to="/editor">

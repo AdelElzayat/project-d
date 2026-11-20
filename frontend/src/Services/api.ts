@@ -291,6 +291,62 @@ export async function fetchEvents(filters?: EventFilters): Promise<EventRecord[]
   return Array.isArray(data) ? data : [];
 }
 
+export type AlertRecord = {
+  alert_id: string;
+  camera_id: string;
+  event_id: string | null;
+  zone_id: string | null;
+  rule_type: string | null;
+  event_type: string | null;
+  severity: 'info' | 'warning' | 'critical';
+  title: string;
+  description: string;
+  status: 'active' | 'acknowledged' | 'resolved';
+  triggered_at: string;
+  resolved_at: string | null;
+  track_id: number | null;
+  class_id: number | null;
+  value: number | null;
+  threshold: number | null;
+  source: string | null;
+  alert_metadata: Record<string, unknown>;
+  created_at?: string;
+};
+
+export type AlertFilters = {
+  camera_id?: string | null;
+  zone_id?: string | null;
+  rule_type?: string | null;
+  severity?: string | null;
+  limit?: number;
+  offset?: number;
+};
+
+export async function fetchAlerts(
+  kind: 'active' | 'history',
+  filters: AlertFilters = {},
+): Promise<AlertRecord[]> {
+  const params = new URLSearchParams();
+  if (filters.camera_id) params.set("camera_id", filters.camera_id);
+  if (filters.zone_id) params.set("zone_id", filters.zone_id);
+  if (filters.rule_type) params.set("rule_type", filters.rule_type);
+  if (filters.severity) params.set("severity", filters.severity);
+  if (filters.limit !== undefined) params.set("limit", String(filters.limit));
+  if (filters.offset !== undefined) params.set("offset", String(filters.offset));
+
+  const path = params.toString()
+    ? `/alerts/${kind}?${params.toString()}`
+    : `/alerts/${kind}`;
+  const response = await authorizedFetch(path);
+
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  const data = (await response.json()) as AlertRecord[];
+  return Array.isArray(data) ? data : [];
+}
+
 export async function fetchReferenceImage(
   cameraId: string,
 ): Promise<string> {
@@ -337,6 +393,15 @@ export async function putJson<T>(
   }
 
   return (await response.json()) as T;
+}
+
+export async function acknowledgeAlert(
+  alertId: string,
+): Promise<AlertRecord> {
+  return postJson<AlertRecord>(
+    `/alerts/${encodeURIComponent(alertId)}/acknowledge`,
+    {},
+  );
 }
 
 export async function postForm<T>(

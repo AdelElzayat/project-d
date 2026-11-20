@@ -11,6 +11,8 @@ import {
   X,
 } from 'lucide-react';
 
+import { Link } from 'react-router-dom';
+
 import { useCameras, type CameraInput } from '../state/CameraContext';
 import type { Camera } from '../types';
 
@@ -219,7 +221,13 @@ export default function Cameras() {
                     </div>
 
                     <div>
-                      <b>{camera.name}</b>
+                      <b>
+                        <Link
+                          to={`/cameras/${encodeURIComponent(camera.camera_id)}`}
+                        >
+                          {camera.name}
+                        </Link>
+                      </b>
                       <small>{camera.camera_id}</small>
                     </div>
                   </div>

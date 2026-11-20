@@ -14,12 +14,14 @@ import Layout from './Layouts/Layout';
 import Login from './Pages/Login';
 import Dashboard from './Pages/Dashboard';
 import Cameras from './Pages/Cameras';
+import CameraDetails from './Pages/CameraDetails';
 import Events from './Pages/Events';
 import Alerts from './Pages/Alerts';
 import Sessions from './Pages/Sessions';
 import Live from './Pages/Live';
 import ZoneEditor from './Pages/ZoneEditor';
 
+import { AlertNotificationsProvider } from './state/AlertContext';
 import { CameraProvider } from './state/CameraContext';
 
 function ScrollToTop() {
@@ -42,20 +44,24 @@ export default function App() {
           <Route path="/login" element={<Login />} />
 
           <Route element={<ProtectedRoute />}>
-            <Route element={<Layout />}>
-              <Route path="/dashboard" element={<Dashboard />} />
+            <Route element={<AlertNotificationsProvider />}>
+              <Route element={<Layout />}>
+                <Route path="/dashboard" element={<Dashboard />} />
 
-              <Route path="/cameras" element={<Cameras />} />
+                <Route path="/cameras" element={<Cameras />} />
 
-              <Route path="/events" element={<Events />} />
+                <Route path="/cameras/:cameraId" element={<CameraDetails />} />
 
-              <Route path="/alerts" element={<Alerts />} />
+                <Route path="/events" element={<Events />} />
 
-              <Route path="/sessions" element={<Sessions />} />
+                <Route path="/alerts" element={<Alerts />} />
 
-              <Route path="/live" element={<Live />} />
+                <Route path="/sessions" element={<Sessions />} />
 
-              <Route path="/editor" element={<ZoneEditor />} />
+                <Route path="/live" element={<Live />} />
+
+                <Route path="/editor" element={<ZoneEditor />} />
+              </Route>
             </Route>
           </Route>
 
