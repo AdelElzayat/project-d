@@ -29,6 +29,7 @@ from cv_worker.frame_processor import (
 from cv_worker.mjpeg_server import MJPEGServer
 from cv_worker.redis_publisher import RedisPublisher
 from cv_worker.snapshot_capture import SnapshotCapture
+from cv_worker.speed_calibration import SpeedEstimator, load_calibration
 from cv_worker.week2_tracking_demo import draw_tracks
 from cv_worker.worker_cli import (
     DEFAULT_DETECTOR,
@@ -161,6 +162,31 @@ def draw_analytics(
     return frame
 
 
+def draw_speeds(frame, tracks, estimates):
+    if not estimates:
+        return frame
+
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    scale = 0.5
+    height, width = frame.shape[:2]
+    by_track = {estimate.track_id: estimate for estimate in estimates}
+
+    for track in tracks:
+        estimate = by_track.get(track.track_id)
+        if estimate is None:
+            continue
+        x = max(0, min(int(track.bbox[0]), width - 230))
+        y = min(height - 5, max(20, int(track.bbox[3]) + 42))
+        for index, label in enumerate((estimate.pixel_label, estimate.real_label)):
+            position = (x, y + index * 20)
+            cv2.putText(frame, label, position, font, scale, (0, 0, 0), 3, cv2.LINE_AA)
+            cv2.putText(
+                frame, label, position, font, scale, (255, 255, 0), 1, cv2.LINE_AA
+            )
+
+    return frame
+
+
 def detect_and_report(detector, frame, camera_id: str, *, was_ok, report_status):
     try:
         detections = detector.detect(frame, camera_id=camera_id)
@@ -209,6 +235,12 @@ def run_worker(
         else None
     )
     aggregator = MinuteAggregator(args.camera_id)
+    calibration_path = getattr(args, "speed_calibration", None)
+    speed_estimator = (
+        SpeedEstimator(load_calibration(calibration_path))
+        if calibration_path is not None
+        else None
+    )
     backend_url = getattr(args, "backend_url", None) or config.backend_url
     backend_client = (
         BackendClient(backend_url, config.token)
@@ -350,6 +382,8 @@ def run_worker(
                         trajectories.reset()
                         analytics_engine.reset()
                         rule_engine.reset()
+                        if speed_estimator is not None:
+                            speed_estimator.reset()
                         id_offset = last_track_id
                         zones = config.rules_in_pixels(width, height)
                         active_size = (width, height)
@@ -408,6 +442,13 @@ def run_worker(
                         tracks, zones=zones, timestamp=result.timestamp,
                     )
                     alerts = rule_engine.evaluate(tracks, zones, timestamp=result.timestamp)
+                    speed_estimates = (
+                        speed_estimator.update(
+                            tracks, timestamp=result.timestamp, frame=result.frame_id
+                        )
+                        if speed_estimator is not None
+                        else []
+                    )
                     if snapshot_capture is not None and analytics.events:
                         snapshot_path = snapshot_capture.save(
                             frame,
@@ -455,6 +496,8 @@ def run_worker(
                     trajectories.add_tracks(tracks)
                     annotated = draw_tracks(frame.copy(), tracks, trajectories)
                     annotated = draw_analytics(annotated, result, analytics)
+                    if speed_estimates:
+                        annotated = draw_speeds(annotated, tracks, speed_estimates)
                     stream.publish(annotated, frame_id=result.frame_id)
                     last_frame_at = datetime.now(timezone.utc).isoformat()
                     frame_latency_ms = round(

@@ -149,6 +149,12 @@ def build_parser(
         help="Detect only inside this original-frame region; analytics stay in full-frame coordinates.",
     )
     parser.add_argument(
+        "--speed-calibration",
+        type=Path,
+        default=None,
+        help="JSON homography calibration used to show estimated real-world speed.",
+    )
+    parser.add_argument(
         "--snapshots",
         action=BooleanOptionalAction,
         default=False,

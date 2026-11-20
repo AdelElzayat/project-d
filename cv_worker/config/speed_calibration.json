@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "calibration_id": "sample-scene-ground-plane",
+  "camera_id": "camera_1",
+  "image_width": 768,
+  "image_height": 432,
+  "fps": 12.0,
+  "homography": [
+    [-0.054216867469879526, -0.05349397590361446, 26.819277108433738],
+    [0.0, 0.1966265060240964, -78.65060240963857],
+    [0.0, -0.00891566265060241, 1.0]
+  ],
+  "reference_points": [
+    {
+      "id": "p1",
+      "pixel": [100.0, 400.0],
+      "world": [0.0, 0.0],
+      "role": "fit",
+      "description": "Near-left parking-bay corner"
+    },
+    {
+      "id": "p2",
+      "pixel": [668.0, 400.0],
+      "world": [12.0, 0.0],
+      "role": "fit",
+      "description": "Near-right parking-bay corner"
+    },
+    {
+      "id": "p3",
+      "pixel": [520.0, 250.0],
+      "world": [12.0, 24.0],
+      "role": "fit",
+      "description": "Far-right parking-bay corner"
+    },
+    {
+      "id": "p4",
+      "pixel": [248.0, 250.0],
+      "world": [0.0, 24.0],
+      "role": "fit",
+      "description": "Far-left parking-bay corner"
+    },
+    {
+      "id": "p5",
+      "pixel": [384.0, 400.0],
+      "world": [6.0, 0.0],
+      "role": "holdout",
+      "description": "Midpoint of the near edge"
+    },
+    {
+      "id": "p6",
+      "pixel": [384.0, 250.0],
+      "world": [6.0, 24.0],
+      "role": "holdout",
+      "description": "Midpoint of the far edge"
+    },
+    {
+      "id": "p7",
+      "pixel": [384.0, 298.571],
+      "world": [6.0, 12.0],
+      "role": "holdout",
+      "description": "Centre of the calibrated ground area"
+    }
+  ],
+  "cut_if_behind": true,
+  "calibrated_by": "project-d",
+  "date": "2026-11-20",
+  "notes": "Single-scene synthetic survey for the 768x432 sample clip. Real-world speeds are estimates."
+}
