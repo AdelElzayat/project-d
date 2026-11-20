@@ -468,9 +468,17 @@ def test_worker_uses_configured_resolution_and_restores_coordinates(monkeypatch)
     assert publisher.frames[0][0].tracks[0].bbox == (0.0, 0.0, 8.0, 8.0)
 
 
-def test_worker_main_applies_selected_model_size(monkeypatch):
+def test_worker_main_applies_selected_model_size(monkeypatch, tmp_path):
+    from cv_worker import worker_cli
+
     selected = {}
-    source = worker.PROJECT_ROOT / "cv_worker" / "videos" / "sample.mp4"
+    source = tmp_path / "cv_worker" / "videos" / "sample.mp4"
+    source.parent.mkdir(parents=True)
+    source.touch()
+    (tmp_path / "yolov8n.pt").touch()
+    (tmp_path / "yolov8s.pt").touch()
+    monkeypatch.setattr(worker_cli, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(worker, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(
         worker,
         "run_worker",
@@ -484,7 +492,7 @@ def test_worker_main_applies_selected_model_size(monkeypatch):
 
     worker.main()
 
-    assert selected["model"].name == "yolov8s.pt"
+    assert selected["model"] == tmp_path / "yolov8s.pt"
 
 
 def test_worker_cli_defaults_follow_benchmark_selection():
