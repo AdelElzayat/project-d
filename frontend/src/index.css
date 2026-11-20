@@ -2783,6 +2783,155 @@ button {
   }
 }
 
+.filter-panel {
+  margin-bottom: 18px;
+  padding: 16px 18px;
+}
+
+.filter-grid,
+.filters-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.filter-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.filter-field label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #59657a;
+}
+
+.filter-field input,
+.filter-field select {
+  width: 100%;
+  height: 38px;
+  border: 1px solid #dfe4ec;
+  border-radius: 7px;
+  padding: 0 10px;
+  outline: 0;
+  background: white;
+  color: #273248;
+  font-size: 11px;
+}
+
+.filter-field input:focus,
+.filter-field select:focus {
+  border-color: #a69af9;
+}
+
+.filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.counters-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.counter-card {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  background: #fafbfc;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.counter-label {
+  font-size: 10px;
+  color: #8993a3;
+}
+
+.counter-value {
+  font: 800 20px Manrope, sans-serif;
+  color: #273248;
+}
+
+.error-banner {
+  margin-bottom: 15px;
+  padding: 11px 14px;
+  border: 1px solid #f3c2c2;
+  border-radius: 8px;
+  background: #fff1f1;
+  color: #b23c3c;
+  font-size: 11px;
+}
+
+.loading-badge {
+  font-size: 10px;
+  color: #8993a3;
+}
+
+.analytics-summary {
+  margin: 18px 0;
+}
+
+.analytics-charts {
+  display: grid;
+  gap: 15px;
+}
+
+.chart-card,
+.chart-body {
+  min-width: 0;
+}
+
+.trajectory-plot {
+  padding: 8px;
+  background: #f8f9fc;
+  border-radius: 8px;
+}
+
+.trajectory-plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 340px;
+}
+
+.role-badge {
+  padding: 4px 9px;
+  border-radius: 20px;
+  background: #f0eeff;
+  color: #6d5bed;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.readonly-note {
+  margin-bottom: 16px;
+  padding: 11px 14px;
+  border-radius: 8px;
+  background: #f5f4ff;
+  color: #6d5bed;
+  font-size: 11px;
+}
+
+.setting-key,
+.setting-value {
+  font-family: monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.setting-value {
+  display: inline-block;
+  max-width: 420px;
+  max-height: 42px;
+  overflow: hidden;
+}
+
 .dark {
   color: #e5e7eb;
   background: #0f172a;
@@ -3405,6 +3554,38 @@ button {
   }
 
   .live-controls select {
+    width: 100%;
+  }
+}
+
+.dark .trajectory-plot {
+  background: #0f172a;
+}
+
+.dark .role-badge {
+  background: #334155;
+  color: #c4b5fd;
+}
+
+.dark .readonly-note {
+  background: #263449;
+  color: #cbd5e1;
+}
+
+.dark .counter-card,
+.dark .error-banner {
+  background: #1e293b;
+}
+
+.dark .counter-label,
+.dark .filter-field label,
+.dark .setting-key,
+.dark .setting-value {
+  color: #cbd5e1;
+}
+
+@media (max-width: 700px) {
+  .filter-actions {
     width: 100%;
   }
 }

@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 
 import {
   Activity,
+  BarChart3,
   Bell,
   BellRing,
   Camera,
@@ -12,8 +13,10 @@ import {
   LogOut,
   Moon,
   Radio,
+  Settings as SettingsIcon,
   ShieldCheck,
   Sun,
+  Users as UsersIcon,
   Video,
 } from 'lucide-react';
 
@@ -21,7 +24,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useWorkerHealth } from '../state/AlertContext';
 
 export default function Layout() {
-  const { logout } = useAuth();
+  const { logout, role } = useAuth();
   const { cameras: workers, onlineCount } = useWorkerHealth();
   const navigate = useNavigate();
   const [darkMode, setDarkMode] = useState(false);
@@ -85,6 +88,11 @@ export default function Layout() {
             Alerts
           </NavLink>
 
+          <NavLink to="/analytics">
+            <BarChart3 size={18} />
+            Analytics
+          </NavLink>
+
           <NavLink to="/system-health">
             <HeartPulse size={18} />
             System Health
@@ -94,6 +102,18 @@ export default function Layout() {
             <Activity size={18} />
             Zone &amp; Line Editor
           </NavLink>
+
+          <NavLink to="/settings">
+            <SettingsIcon size={18} />
+            Settings
+          </NavLink>
+
+          {role === 'admin' && (
+            <NavLink to="/users">
+              <UsersIcon size={18} />
+              User management
+            </NavLink>
+          )}
         </nav>
 
         <div className="workspace-label">LIVE</div>
@@ -160,6 +180,8 @@ export default function Layout() {
             >
               {darkMode ? <Sun size={16} /> : <Moon size={16} />}
             </button>
+
+            {role && <span className="role-badge">{role}</span>}
 
             <div className="avatar">AH</div>
           </div>

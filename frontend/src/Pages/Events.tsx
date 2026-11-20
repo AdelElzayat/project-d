@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { Link } from 'react-router-dom';
+
 import {
   fetchEvents,
   getApiBaseUrl,
@@ -207,12 +209,13 @@ export default function Events() {
                 <th>Zone</th>
                 <th>Track</th>
                 <th>Time</th>
+                <th>Details</th>
               </tr>
             </thead>
             <tbody>
               {events.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="empty-row">No events found</td>
+                  <td colSpan={7} className="empty-row">No events found</td>
                 </tr>
               ) : (
                 events.map((event) => (
@@ -223,6 +226,14 @@ export default function Events() {
                     <td>{event.zone_id || '—'}</td>
                     <td>{event.track_id !== null ? event.track_id : '—'}</td>
                     <td>{new Date(event.timestamp).toLocaleString()}</td>
+                    <td>
+                      <Link
+                        className="text-link"
+                        to={`/events/${encodeURIComponent(event.event_id)}`}
+                      >
+                        View
+                      </Link>
+                    </td>
                   </tr>
                 ))
               )}

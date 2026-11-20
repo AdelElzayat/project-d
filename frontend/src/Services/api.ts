@@ -259,6 +259,11 @@ export async function fetchLines(): Promise<LineRecord[]> {
   return Array.isArray(data.lines) ? data.lines : [];
 }
 
+export type TrajectoryPoint = {
+  x: number;
+  y: number;
+};
+
 export type EventRecord = {
   event_id: string;
   camera_id: string;
@@ -271,6 +276,9 @@ export type EventRecord = {
   confidence: number | null;
   bbox: unknown;
   point: unknown;
+  trajectory?: TrajectoryPoint[] | null;
+  snapshot_path?: string | null;
+  status?: string;
   event_metadata: Record<string, unknown>;
   created_at: string;
 };
@@ -308,6 +316,18 @@ export async function fetchEvents(filters?: EventFilters): Promise<EventRecord[]
   return Array.isArray(data) ? data : [];
 }
 
+export async function fetchEvent(eventId: string): Promise<EventRecord> {
+  const response = await authorizedFetch(
+    `/events/${encodeURIComponent(eventId)}`,
+  );
+
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  return (await response.json()) as EventRecord;
+}
+
 export type AlertRecord = {
   alert_id: string;
   camera_id: string;
@@ -335,6 +355,8 @@ export type AlertFilters = {
   zone_id?: string | null;
   rule_type?: string | null;
   severity?: string | null;
+  since?: string | null;
+  until?: string | null;
   limit?: number;
   offset?: number;
 };
@@ -348,6 +370,8 @@ export async function fetchAlerts(
   if (filters.zone_id) params.set("zone_id", filters.zone_id);
   if (filters.rule_type) params.set("rule_type", filters.rule_type);
   if (filters.severity) params.set("severity", filters.severity);
+  if (filters.since) params.set("since", filters.since);
+  if (filters.until) params.set("until", filters.until);
   if (filters.limit !== undefined) params.set("limit", String(filters.limit));
   if (filters.offset !== undefined) params.set("offset", String(filters.offset));
 
@@ -528,4 +552,159 @@ export async function fetchEventStats(): Promise<EventStats> {
   }
 
   return (await response.json()) as EventStats;
+}
+
+export type AnalyticsFilters = {
+  since?: string | null;
+  until?: string | null;
+  camera_id?: string | null;
+  bucket?: 'minute' | 'hour' | 'day';
+};
+
+export type CountBucket = {
+  bucket_start: string;
+  count: number;
+};
+
+export type ClassCount = {
+  class_id: number;
+  count: number;
+};
+
+export type ZoneCount = {
+  zone_id: string;
+  count: number;
+};
+
+function analyticsParams(filters: AnalyticsFilters = {}): string {
+  const params = new URLSearchParams();
+  if (filters.since) params.set('since', filters.since);
+  if (filters.until) params.set('until', filters.until);
+  if (filters.camera_id) params.set('camera_id', filters.camera_id);
+  if (filters.bucket) params.set('bucket', filters.bucket);
+  return params.toString();
+}
+
+export async function fetchCountsOverTime(
+  filters: AnalyticsFilters = {},
+): Promise<CountBucket[]> {
+  const query = analyticsParams(filters);
+  const response = await authorizedFetch(
+    `/analytics/counts-over-time${query ? `?${query}` : ''}`,
+  );
+
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  return (await response.json()) as CountBucket[];
+}
+
+export async function fetchCountsPerClass(
+  filters: AnalyticsFilters = {},
+): Promise<ClassCount[]> {
+  const query = analyticsParams(filters);
+  const response = await authorizedFetch(
+    `/analytics/counts-per-class${query ? `?${query}` : ''}`,
+  );
+
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  return (await response.json()) as ClassCount[];
+}
+
+export async function fetchCountsPerZone(
+  filters: AnalyticsFilters = {},
+): Promise<ZoneCount[]> {
+  const query = analyticsParams(filters);
+  const response = await authorizedFetch(
+    `/analytics/counts-per-zone${query ? `?${query}` : ''}`,
+  );
+
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  return (await response.json()) as ZoneCount[];
+}
+
+export type UserRecord = {
+  user_id: string;
+  username: string;
+  email: string;
+  role: string;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type UserInput = {
+  username: string;
+  email: string;
+  password?: string;
+  role: string;
+};
+
+export async function fetchUsers(): Promise<UserRecord[]> {
+  const response = await authorizedFetch('/users');
+
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  const data = (await response.json()) as { users?: UserRecord[] };
+  return Array.isArray(data.users) ? data.users : [];
+}
+
+export async function createUser(input: UserInput): Promise<UserRecord> {
+  return postJson<UserRecord>('/users', input);
+}
+
+export async function updateUser(
+  userId: string,
+  input: Partial<UserInput>,
+): Promise<UserRecord> {
+  return putJson<UserRecord>(
+    `/users/${encodeURIComponent(userId)}`,
+    input,
+  );
+}
+
+export async function deleteUser(userId: string): Promise<void> {
+  await deleteResource(`/users/${encodeURIComponent(userId)}`);
+}
+
+export type SettingRecord = {
+  key: string;
+  value: unknown;
+  description: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export async function fetchSettings(): Promise<SettingRecord[]> {
+  const response = await authorizedFetch('/settings');
+
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  const data = (await response.json()) as SettingRecord[];
+  return Array.isArray(data) ? data : [];
+}
+
+export async function upsertSetting(
+  key: string,
+  value: unknown,
+  description?: string | null,
+): Promise<SettingRecord> {
+  return putJson<SettingRecord>(
+    `/settings/${encodeURIComponent(key)}`,
+    description === undefined ? { value } : { value, description },
+  );
+}
+
+export async function deleteSetting(key: string): Promise<void> {
+  await deleteResource(`/settings/${encodeURIComponent(key)}`);
 }
