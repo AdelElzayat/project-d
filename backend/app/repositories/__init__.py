@@ -1,4 +1,5 @@
 from app.repositories.alerts import (
+    acknowledge_alert,
     alert_stats,
     get_alert,
     list_alerts,
@@ -36,6 +37,7 @@ from app.repositories.zones import (
 )
 
 __all__ = [
+    "acknowledge_alert",
     "alert_stats",
     "create_event",
     "create_line",

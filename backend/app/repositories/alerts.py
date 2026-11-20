@@ -22,6 +22,7 @@ def list_alerts_filtered(
     rule_type: str | None = None,
     severity: str | None = None,
     status: str | None = None,
+    statuses: list[str] | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
     limit: int = 100,
@@ -38,6 +39,8 @@ def list_alerts_filtered(
         query = query.where(Alert.severity == severity)
     if status:
         query = query.where(Alert.status == status)
+    if statuses:
+        query = query.where(Alert.status.in_(statuses))
     if since is not None:
         query = query.where(Alert.triggered_at >= since)
     if until is not None:
@@ -76,3 +79,13 @@ def alert_stats(db: Session) -> dict[str, Any]:
 
 def get_alert(db: Session, alert_id: str) -> Alert | None:
     return db.get(Alert, alert_id)
+
+
+def acknowledge_alert(db: Session, alert_id: str) -> Alert | None:
+    alert = db.get(Alert, alert_id)
+    if alert is None:
+        return None
+    alert.status = "acknowledged"
+    db.commit()
+    db.refresh(alert)
+    return alert
