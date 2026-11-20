@@ -14,11 +14,14 @@ from redis.exceptions import RedisError
 
 from contracts.analytics import AnalyticsResult
 from contracts.tracking import FrameResult
+from cv_worker.aggregates import MinuteAggregator
+from cv_worker.backend_client import BackendClient
 from cv_worker.camera_config import CameraConfig, load_camera_config
 from cv_worker.frame_capture import FrameCapture
 from cv_worker.frame_processor import crop_frame, translate_detections
 from cv_worker.mjpeg_server import MJPEGServer
 from cv_worker.redis_publisher import RedisPublisher
+from cv_worker.snapshot_capture import SnapshotCapture
 from cv_worker.week2_tracking_demo import draw_tracks
 from cv_worker.worker_cli import PROJECT_ROOT, build_parser, resolve_source
 from cvcore.analytics.engine import AnalyticsEngine
@@ -167,6 +170,24 @@ def run_worker(
     active_pass = None
     user_stopped = False
     crop = getattr(args, "crop", None)
+    snapshot_capture = (
+        SnapshotCapture(
+            getattr(
+                args,
+                "snapshot_dir",
+                PROJECT_ROOT / "cv_worker" / "outputs" / "snapshots",
+            )
+        )
+        if getattr(args, "snapshots", False)
+        else None
+    )
+    aggregator = MinuteAggregator(args.camera_id)
+    backend_url = getattr(args, "backend_url", None) or config.backend_url
+    backend_client = (
+        BackendClient(backend_url, config.token)
+        if backend_url and config.token
+        else None
+    )
 
     with closing(RedisPublisher(redis_url=args.redis_url)) as publisher:
         publisher.ping()
@@ -180,6 +201,20 @@ def run_worker(
                 logger.warning(
                     "Could not publish %s for camera %s.", event_type, args.camera_id
                 )
+
+        def publish_aggregates(payloads: list[dict[str, object]], *, reason: str) -> None:
+            if backend_client is None:
+                return
+            for payload in payloads:
+                try:
+                    backend_client.post_aggregate(payload)
+                except RuntimeError as error:
+                    logger.warning(
+                        "Could not post %s aggregate for camera %s: %s",
+                        reason,
+                        args.camera_id,
+                        error,
+                    )
 
         try:
             detector = YOLODetector(
@@ -330,6 +365,27 @@ def run_worker(
                         tracks, zones=zones, timestamp=result.timestamp,
                     )
                     alerts = rule_engine.evaluate(tracks, zones, timestamp=result.timestamp)
+                    if snapshot_capture is not None and analytics.events:
+                        snapshot_path = snapshot_capture.save(
+                            frame,
+                            args.camera_id,
+                            result.frame_id,
+                            analytics.events[0].payload.event_id,
+                        )
+                        if snapshot_path is not None:
+                            for event in analytics.events:
+                                event.payload.metadata["snapshot_path"] = snapshot_path
+                            logger.info(
+                                "Camera %s saved snapshot %s.",
+                                args.camera_id,
+                                snapshot_path,
+                            )
+                        else:
+                            logger.warning(
+                                "Could not save a snapshot for camera %s frame %d.",
+                                args.camera_id,
+                                result.frame_id,
+                            )
                     publisher.publish_frame(result, analytics, alerts=alerts)
 
                     for event in analytics.events:
@@ -347,6 +403,11 @@ def run_worker(
                             alert.payload.event_type.value,
                             alert.payload.zone_id,
                         )
+
+                    publish_aggregates(
+                        aggregator.update(analytics, event_count=len(analytics.events)),
+                        reason="minute",
+                    )
 
                     trajectories.add_tracks(tracks)
                     annotated = draw_tracks(frame.copy(), tracks, trajectories)
@@ -388,6 +449,7 @@ def run_worker(
                 raise RuntimeError("The video did not contain any readable frames.")
 
             stream.finish()
+            publish_aggregates(aggregator.flush(), reason="final")
             heartbeat(force=True, finished=True)
             logger.info(
                 "Camera %s finished %d frames | average FPS %.2f",

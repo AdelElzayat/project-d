@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from argparse import BooleanOptionalAction
 from pathlib import Path
 
 from cv_worker.frame_processor import parse_crop
@@ -116,6 +117,18 @@ def build_parser(
         default=None,
         metavar="X,Y,W,H",
         help="Detect only inside this original-frame region; analytics stay in full-frame coordinates.",
+    )
+    parser.add_argument(
+        "--snapshots",
+        action=BooleanOptionalAction,
+        default=False,
+        help="Save a JPEG snapshot for frames that produce analytics events.",
+    )
+    parser.add_argument(
+        "--snapshot-dir",
+        type=Path,
+        default=PROJECT_ROOT / "cv_worker" / "outputs" / "snapshots",
+        help="Directory where event snapshots are written.",
     )
     parser.add_argument(
         "--show",

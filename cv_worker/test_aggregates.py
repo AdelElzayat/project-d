@@ -1,0 +1,91 @@
+import json
+from datetime import datetime, timezone
+from io import BytesIO
+
+from contracts.analytics import AnalyticsResult
+from cv_worker import aggregates, backend_client
+from cv_worker.aggregates import MinuteAggregator
+from cv_worker.backend_client import BackendClient
+
+
+def make_analytics(**overrides):
+    values = {
+        "current_counts": {0: 2, 2: 1},
+        "total_unique_counts": {0: 2, 2: 1},
+        "movements": [],
+        "zone_counts": {"zone-1": {0: 1}},
+    }
+    values.update(overrides)
+    return AnalyticsResult(**values)
+
+
+def test_minute_aggregator_flushes_when_bucket_changes(monkeypatch):
+    buckets = iter(
+        [
+            datetime(2026, 11, 20, 10, 0, tzinfo=timezone.utc),
+            datetime(2026, 11, 20, 10, 0, tzinfo=timezone.utc),
+            datetime(2026, 11, 20, 10, 1, tzinfo=timezone.utc),
+        ]
+    )
+    monkeypatch.setattr(aggregates, "_minute_bucket", lambda: next(buckets))
+    aggregator = MinuteAggregator("cam-01")
+
+    assert aggregator.update(make_analytics(), event_count=1) == []
+    ready = aggregator.update(make_analytics(), event_count=0)
+
+    by_metric = {item["metric_name"]: item for item in ready}
+    assert by_metric["person_count"]["value"] == 2
+    assert by_metric["vehicle_count"]["value"] == 1
+    assert by_metric["event_count"]["value"] == 1
+    assert by_metric["class_2_count"]["value"] == 1
+    assert by_metric["zone_zone-1_class_0_count"]["value"] == 1
+    assert by_metric["person_count"]["bucket_start"].endswith("10:00:00+00:00")
+    assert all(item["granularity"] == "minute" for item in ready)
+
+    final = aggregator.flush()
+    assert {item["metric_name"] for item in final} == {
+        "class_0_count",
+        "class_2_count",
+        "event_count",
+        "person_count",
+        "track_count",
+        "vehicle_count",
+        "zone_zone-1_class_0_count",
+    }
+    assert next(item for item in final if item["metric_name"] == "person_count")[
+        "bucket_start"
+    ].endswith("10:01:00+00:00")
+
+
+def test_minute_aggregator_flush_without_updates_is_empty():
+    assert MinuteAggregator("cam-01").flush() == []
+
+
+def test_backend_client_posts_aggregate_with_token(monkeypatch):
+    captured = {}
+
+    def fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["method"] = request.get_method()
+        captured["headers"] = request.headers
+        captured["body"] = json.loads(request.data)
+        assert timeout == 5
+        return BytesIO(b"{}")
+
+    monkeypatch.setattr(backend_client, "urlopen", fake_urlopen)
+    client = BackendClient("http://backend.test/", "token-1")
+
+    client.post_aggregate(
+        {
+            "camera_id": "cam-01",
+            "metric_name": "person_count",
+            "bucket_start": "2026-11-20T10:00:00Z",
+            "value": 3,
+            "granularity": "minute",
+        }
+    )
+
+    assert captured["url"] == "http://backend.test/aggregates"
+    assert captured["method"] == "POST"
+    assert captured["headers"]["Authorization"] == "Bearer token-1"
+    assert captured["body"]["value"] == 3

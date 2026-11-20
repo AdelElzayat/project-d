@@ -401,3 +401,113 @@ def test_worker_crops_detection_and_preserves_full_frame_coordinates(monkeypatch
     assert len(publisher.frames) == 1
     tracks = publisher.frames[0][0].tracks
     assert tracks[0].bbox == (3.0, 4.0, 5.0, 6.0)
+
+
+def test_publish_frame_forwards_zone_counts():
+    analytics = make_analytics().model_copy(
+        update={"zone_counts": {"zone-1": {0: 1}}}
+    )
+
+    publisher, client = make_publisher()
+    publisher.publish_frame(make_frame_result(), analytics)
+
+    counts = next(message for _, message in client.messages if message["type"] == "counts")
+    assert counts["payload"]["zone_counts"] == {"zone-1": {"0": 1}}
+
+
+def patch_worker_pipeline(monkeypatch, publisher):
+    monkeypatch.setattr(worker, "RedisPublisher", lambda redis_url: publisher)
+    monkeypatch.setattr(worker, "YOLODetector", FakeWorkerDetector)
+    monkeypatch.setattr(worker, "MJPEGServer", FakeStream)
+    monkeypatch.setattr(worker, "FrameCapture", FakeFrameCapture)
+    monkeypatch.setattr(worker, "draw_tracks", lambda frame, tracks, trajectories: frame)
+    monkeypatch.setattr(worker, "draw_analytics", lambda frame, result, analytics: frame)
+
+
+def make_worker_args(**overrides):
+    values = {
+        "camera_id": "cam-01",
+        "redis_url": "redis://localhost:6379/0",
+        "model": None,
+        "confidence": 0.25,
+        "classes": None,
+        "device": "cpu",
+        "host": "127.0.0.1",
+        "port": 8001,
+        "show": False,
+        "open_browser": False,
+        "max_frames": 0,
+        "exit_on_end": True,
+        "frame_queue_size": 2,
+        "track_thresh": 0.5,
+        "low_thresh": 0.1,
+        "match_thresh": 0.8,
+        "max_time_lost": 30,
+    }
+    values.update(overrides)
+    return Namespace(**values)
+
+
+def make_count_zone():
+    return ZoneConfig(
+        zone_id="zone-1",
+        camera_id="cam-01",
+        name="Restricted",
+        geometry=PolygonGeometry(points=[(0, 0), (4, 0), (4, 4), (0, 4)]),
+        rule_type=RuleType.ZONE_ENTRY,
+    )
+
+
+def test_worker_saves_snapshot_for_events_when_enabled(monkeypatch, tmp_path):
+    publisher = FakePublisher("redis://localhost:6379/0")
+    patch_worker_pipeline(monkeypatch, publisher)
+    args = make_worker_args(snapshots=True, snapshot_dir=tmp_path)
+
+    worker.run_worker(args, "sample.mp4", CameraConfig(rules=[make_count_zone()]), loop=False, retry=False)
+
+    images = list(tmp_path.glob("cam-01/*.jpg"))
+    assert len(images) == 1
+    event = publisher.frames[0][1].events[0]
+    assert event.payload.metadata["snapshot_path"] == str(images[0])
+
+
+def test_worker_does_not_save_snapshots_when_disabled(monkeypatch, tmp_path):
+    publisher = FakePublisher("redis://localhost:6379/0")
+    patch_worker_pipeline(monkeypatch, publisher)
+    args = make_worker_args(snapshots=False, snapshot_dir=tmp_path)
+
+    worker.run_worker(args, "sample.mp4", CameraConfig(rules=[make_count_zone()]), loop=False, retry=False)
+
+    assert list(tmp_path.glob("**/*.jpg")) == []
+    assert publisher.frames[0][1].events[0].payload.metadata == {}
+
+
+def test_worker_posts_minute_aggregates_to_backend(monkeypatch):
+    publisher = FakePublisher("redis://localhost:6379/0")
+    patch_worker_pipeline(monkeypatch, publisher)
+    posted = []
+
+    class FakeBackendClient:
+        def __init__(self, base_url, token):
+            posted.append((base_url, token))
+
+        def post_aggregate(self, payload):
+            posted.append(payload)
+
+    monkeypatch.setattr(worker, "BackendClient", FakeBackendClient)
+    config = CameraConfig(
+        rules=[make_count_zone()],
+        backend_url="http://backend.test",
+        token="token-1",
+    )
+
+    worker.run_worker(make_worker_args(), "sample.mp4", config, loop=False, retry=False)
+
+    assert posted[0] == ("http://backend.test", "token-1")
+    aggregates = [item for item in posted if isinstance(item, dict)]
+    metrics = {item["metric_name"] for item in aggregates}
+    assert "zone_zone-1_class_0_count" in metrics
+    assert "person_count" in metrics
+    assert "event_count" in metrics
+    assert all(item["granularity"] == "minute" for item in aggregates)
+    assert all(item["camera_id"] == "cam-01" for item in aggregates)

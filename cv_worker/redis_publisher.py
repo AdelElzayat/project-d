@@ -76,6 +76,7 @@ class RedisPublisher:
                 "frame_id": result.frame_id,
                 "current_counts": current,
                 "total_unique_counts": analytics.total_unique_counts,
+                "zone_counts": analytics.zone_counts,
                 "persons": current.get(0, 0),
                 "vehicles": sum(current.get(class_id, 0) for class_id in vehicle_classes),
                 "tracks": len(result.tracks),

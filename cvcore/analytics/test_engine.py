@@ -402,3 +402,77 @@ def test_reset_clears_trajectory_state():
         (5.0, 40.0),
         (5.0, 20.0),
     ]
+
+
+def test_zone_counts_are_grouped_by_class_and_camera():
+    engine = AnalyticsEngine()
+    zone = make_zone(RuleType.ZONE_ENTRY, rectangle())
+    other_camera_zone = make_zone(
+        RuleType.ZONE_ENTRY, rectangle(), zone_id="zone-2", camera_id="camera-2"
+    )
+
+    result = engine.process(
+        [
+            make_track(1, class_id=0, x=10),
+            make_track(2, class_id=2, x=20),
+            make_track(3, class_id=0, x=200),
+            make_track(4, class_id=0, x=10, camera_id="camera-2"),
+        ],
+        zones=[zone, other_camera_zone],
+        timestamp=0,
+    )
+
+    assert result.zone_counts == {"zone-1": {0: 1, 2: 1}, "zone-2": {0: 1}}
+
+
+def test_zone_counts_are_empty_without_polygon_zones():
+    engine = AnalyticsEngine()
+    line_zone = make_zone(RuleType.LINE_CROSSING, horizontal_line())
+
+    result = engine.process([make_track(1)], zones=[line_zone], timestamp=0)
+
+    assert result.zone_counts == {}
+
+
+def test_count_rule_emits_one_event_until_count_drops_below_threshold():
+    engine = AnalyticsEngine()
+    zone = make_zone(
+        RuleType.COUNT_THRESHOLD, rectangle(), threshold=1, cooldown_ms=0
+    )
+    tracks = [make_track(1, x=10), make_track(2, class_id=2, x=20)]
+
+    below = engine.process([tracks[0]], zones=[zone], timestamp=0)
+    above = engine.process(tracks, zones=[zone], timestamp=1)
+    repeated = engine.process(tracks, zones=[zone], timestamp=2)
+    dropped = engine.process([tracks[0]], zones=[zone], timestamp=3)
+    again = engine.process(tracks, zones=[zone], timestamp=4)
+
+    assert below.events == []
+    assert len(above.events) == 1
+    event = above.events[0]
+    assert event.payload.event_type == EventType.COUNT_INCREMENT
+    assert event.payload.rule_type == RuleType.COUNT_THRESHOLD
+    assert event.payload.zone_id == "zone-1"
+    assert event.payload.metadata == {
+        "count": 2,
+        "threshold": 1.0,
+        "class_counts": {0: 1, 2: 1},
+    }
+    assert repeated.events == []
+    assert dropped.events == []
+    assert len(again.events) == 1
+
+
+def test_count_rule_supports_occupancy_threshold():
+    engine = AnalyticsEngine()
+    zone = make_zone(
+        RuleType.OCCUPANCY_THRESHOLD, rectangle(), threshold=1, cooldown_ms=0
+    )
+
+    result = engine.process(
+        [make_track(1, x=10), make_track(2, x=20)], zones=[zone], timestamp=0
+    )
+
+    assert len(result.events) == 1
+    assert result.events[0].payload.rule_type == RuleType.OCCUPANCY_THRESHOLD
+    assert result.events[0].payload.metadata["count"] == 2

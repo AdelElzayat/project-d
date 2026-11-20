@@ -45,7 +45,10 @@ _SUPPORTED_RULES = {
     RuleType.ZONE_ENTRY,
     RuleType.ZONE_EXIT,
     RuleType.DWELL_TIME,
+    RuleType.COUNT_THRESHOLD,
+    RuleType.OCCUPANCY_THRESHOLD,
 }
+_COUNT_RULES = {RuleType.COUNT_THRESHOLD, RuleType.OCCUPANCY_THRESHOLD}
 
 _DIRECTIONS = (
     MovementDirection.RIGHT,
@@ -74,6 +77,8 @@ class AnalyticsEngine:
         self._zone_membership: dict[tuple[str, str, int], bool] = {}
         self._dwell_started_at: dict[tuple[str, str, int], float] = {}
         self._dwell_threshold_reached: set[tuple[str, str, int]] = set()
+        self._count_triggered: dict[tuple[str, str], float] = {}
+        self._count_above: set[tuple[str, str]] = set()
         self._last_rule_timestamps: dict[str, float] = {}
         self._rule_timestamp_sources: dict[str, bool] = {}
         self._trajectories: dict[str, TrajectoryHistory] = {}
@@ -177,9 +182,21 @@ class AnalyticsEngine:
 
             self._sync_zones(configured_zones)
 
+        zone_counts: dict[str, dict[int, int]] = {}
+        events: list[Event] = []
+        if configured_zones is not None and rule_timestamp is not None:
+            for zone in configured_zones:
+                if not isinstance(zone.geometry, PolygonGeometry):
+                    continue
+                counts, inside_tracks = self._count_zone(zone, points)
+                zone_counts[zone.zone_id] = dict(sorted(counts.items()))
+                if zone.enabled and zone.rule_type in _COUNT_RULES:
+                    events.extend(
+                        self._evaluate_count(zone, inside_tracks, rule_timestamp, counts)
+                    )
+
         current_counts: Counter[int] = Counter()
         movements: list[TrackMovement] = []
-        events: list[Event] = []
         for camera_id, track_id, track, point in sorted(
             points, key=lambda item: (item[0], item[1])
         ):
@@ -213,7 +230,11 @@ class AnalyticsEngine:
                     max_points=_TRAJECTORY_MAX_POINTS,
                 )
                 for zone in configured_zones:
-                    if not zone.enabled or zone.camera_id != camera_id:
+                    if (
+                        not zone.enabled
+                        or zone.camera_id != camera_id
+                        or zone.rule_type in _COUNT_RULES
+                    ):
                         continue
                     events.extend(
                         self._evaluate_zone(
@@ -249,7 +270,67 @@ class AnalyticsEngine:
             total_unique_counts=dict(sorted(unique_counts.items())),
             movements=sorted(movements, key=lambda item: (item.camera_id, item.track_id)),
             events=events,
+            zone_counts=dict(sorted(zone_counts.items())),
         )
+
+    def _count_zone(
+        self,
+        zone: ZoneConfig,
+        points: list[tuple[str, int, Track, tuple[float, float]]],
+    ) -> tuple[Counter[int], list[Track]]:
+        counts: Counter[int] = Counter()
+        inside_tracks: list[Track] = []
+        if not isinstance(zone.geometry, PolygonGeometry):
+            return counts, inside_tracks
+        for camera_id, _, track, point in points:
+            if camera_id == zone.camera_id and _point_in_polygon(
+                point, zone.geometry.points
+            ):
+                counts[track.class_id] += 1
+                inside_tracks.append(track)
+        return counts, inside_tracks
+
+    def _evaluate_count(
+        self,
+        zone: ZoneConfig,
+        inside_tracks: list[Track],
+        timestamp: float,
+        counts: Counter[int],
+    ) -> list[Event]:
+        if zone.threshold is None:
+            raise ValueError("Count rules require a threshold.")
+        state_key = (zone.camera_id, zone.zone_id)
+        count = len(inside_tracks)
+        if count <= zone.threshold:
+            self._count_above.discard(state_key)
+            return []
+        if state_key in self._count_above:
+            return []
+        cooldown_seconds = (
+            0.0 if zone.cooldown_ms is None else zone.cooldown_ms / 1000.0
+        )
+        previous = self._count_triggered.get(state_key)
+        if previous is not None and timestamp - previous < cooldown_seconds:
+            return []
+        self._count_above.add(state_key)
+        self._count_triggered[state_key] = timestamp
+        return [
+            Event(
+                camera_id=zone.camera_id,
+                timestamp=datetime.now(timezone.utc),
+                payload=EventPayload(
+                    event_id=str(uuid4()),
+                    event_type=EventType.COUNT_INCREMENT,
+                    zone_id=zone.zone_id,
+                    rule_type=zone.rule_type,
+                    metadata={
+                        "count": count,
+                        "threshold": float(zone.threshold),
+                        "class_counts": dict(sorted(counts.items())),
+                    },
+                ),
+            )
+        ]
 
     def _sync_zones(self, zones: list[ZoneConfig]) -> None:
         current = {(zone.camera_id, zone.zone_id): zone for zone in zones}
@@ -278,6 +359,14 @@ class AnalyticsEngine:
         }
         self._dwell_threshold_reached = {
             key for key in self._dwell_threshold_reached if key[:2] not in changed
+        }
+        self._count_triggered = {
+            key: value
+            for key, value in self._count_triggered.items()
+            if key[:2] not in changed
+        }
+        self._count_above = {
+            key for key in self._count_above if key[:2] not in changed
         }
         self._zone_configs = current
 
@@ -441,6 +530,8 @@ class AnalyticsEngine:
         self._zone_membership.clear()
         self._dwell_started_at.clear()
         self._dwell_threshold_reached.clear()
+        self._count_triggered.clear()
+        self._count_above.clear()
         self._last_rule_timestamps.clear()
         self._rule_timestamp_sources.clear()
         self._trajectories.clear()

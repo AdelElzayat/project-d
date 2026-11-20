@@ -17,6 +17,8 @@ SUPPORTED_RULES = {
     RuleType.ZONE_ENTRY,
     RuleType.ZONE_EXIT,
     RuleType.DWELL_TIME,
+    RuleType.COUNT_THRESHOLD,
+    RuleType.OCCUPANCY_THRESHOLD,
 }
 
 
@@ -25,6 +27,8 @@ class CameraConfig:
     source: str | None = None
     rules: list[ZoneConfig] = field(default_factory=list)
     percent_rule_ids: set[str] = field(default_factory=set)
+    backend_url: str | None = None
+    token: str | None = None
 
     def rules_in_pixels(self, width: int, height: int) -> list[ZoneConfig]:
         rules = []
@@ -317,6 +321,12 @@ def load_camera_config(
         logger.info(
             "Camera %s loaded %d configured rules.", camera_id, len(configured_rules)
         )
-        return CameraConfig(config.source, configured_rules, configured_percent_ids)
+        return CameraConfig(
+            config.source,
+            configured_rules,
+            configured_percent_ids,
+            base_url,
+            token,
+        )
 
-    return CameraConfig(config.source, implicit_rules, implicit_percent_ids)
+    return CameraConfig(config.source, implicit_rules, implicit_percent_ids, base_url, token)

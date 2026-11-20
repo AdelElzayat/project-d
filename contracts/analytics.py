@@ -30,3 +30,4 @@ class AnalyticsResult(BaseModel):
     total_unique_counts: dict[int, int]
     movements: list[TrackMovement]
     events: list[Event] = Field(default_factory=list)
+    zone_counts: dict[str, dict[int, int]] = Field(default_factory=dict)
