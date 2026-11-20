@@ -1,3 +1,9 @@
+from app.repositories.alerts import (
+    alert_stats,
+    get_alert,
+    list_alerts,
+    list_alerts_filtered,
+)
 from app.repositories.cameras import (
     delete_camera,
     get_camera,
@@ -30,6 +36,7 @@ from app.repositories.zones import (
 )
 
 __all__ = [
+    "alert_stats",
     "create_event",
     "create_line",
     "create_retention_contig",
@@ -38,11 +45,14 @@ __all__ = [
     "delete_camera",
     "delete_line",
     "delete_zone",
+    "get_alert",
     "get_camera",
     "get_event",
     "get_line",
     "get_snapshot_path",
     "get_zone",
+    "list_alerts",
+    "list_alerts_filtered",
     "list_cameras",
     "list_events",
     "list_lines",

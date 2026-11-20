@@ -42,6 +42,12 @@ wrong frame rate changes every speed and dwell result derived from the clip.
 The status matches `docs/week4_clip_manifest.csv`. No ground-truth rows have
 been added for these clips.
 
+Manual first-pass ground-truth counts are recorded in
+`docs/week5_evaluation_ground_truth_counts.csv`. Both counts are `pending` for
+each evaluation clip because the source videos and CVAT access are not
+available in this checkout. Counts must not be inferred from detector or
+tracker output.
+
 The source videos are in the shared drive, which is not available in this
 checkout, and the manifest has no CVAT instance URL or account. Annotation must
 be performed by a human annotator in CVAT with model predictions hidden. Copying
@@ -172,3 +178,4 @@ then execute Section 7.
 | Date | Change |
 |---|---|
 | 2026-11-20 | Recorded the first evaluation clip plan, CVAT setup, class mapping, export layout and current blocker. |
+| 2026-11-20 | Added the manual ground-truth count record for both evaluation clips; counts remain pending until the source videos and CVAT access are available. |
