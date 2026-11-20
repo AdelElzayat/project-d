@@ -28,9 +28,10 @@ class Event(Base):
         JSON, nullable=True
     )
     point: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    trajectory: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)
     event_metadata: Mapped[dict[str, Any]] = mapped_column(
         "metadata", JSON, nullable=False, default=dict
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    )

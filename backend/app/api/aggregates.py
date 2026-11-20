@@ -50,3 +50,30 @@ def ingest_aggregate(aggregate: AggregateIngest, db: SessionDep, current_user: C
     db.commit()
     db.refresh(row)
     return _aggregate_out(row)
+
+
+@router.get("")
+def list_aggregates(
+    db: SessionDep,
+    current_user: CurrentUser,
+    camera_id: str | None = None,
+    metric_name: str | None = None,
+    granularity: str | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    limit: int = 100,
+    offset: int = 0,
+):
+    query = select(MinuteAggregate)
+    if camera_id:
+        query = query.where(MinuteAggregate.camera_id == camera_id)
+    if metric_name:
+        query = query.where(MinuteAggregate.metric_name == metric_name)
+    if granularity:
+        query = query.where(MinuteAggregate.granularity == granularity)
+    if since is not None:
+        query = query.where(MinuteAggregate.bucket_start >= since)
+    if until is not None:
+        query = query.where(MinuteAggregate.bucket_start < until)
+    query = query.order_by(MinuteAggregate.bucket_start.desc()).offset(offset).limit(limit)
+    return [_aggregate_out(row) for row in db.scalars(query)]

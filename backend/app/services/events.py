@@ -19,6 +19,9 @@ def persist_event(
     event = db.get(Event, payload.event_id)
     if event is not None:
         return event
+    trajectory = None
+    if payload.trajectory is not None:
+        trajectory = [point.model_dump() for point in payload.trajectory]
     event = Event(
         event_id=payload.event_id,
         camera_id=contract_event.camera_id,
@@ -31,6 +34,7 @@ def persist_event(
         confidence=payload.confidence,
         bbox=list(payload.bbox) if payload.bbox is not None else None,
         point=payload.point.model_dump() if payload.point is not None else None,
+        trajectory=trajectory,
         event_metadata=payload.metadata,
     )
     db.add(event)
@@ -74,6 +78,7 @@ def event_message(event: Event) -> dict[str, Any]:
             "confidence": event.confidence,
             "bbox": event.bbox,
             "point": event.point,
+            "trajectory": event.trajectory,
             "metadata": event.event_metadata or {},
         },
     }
@@ -92,6 +97,7 @@ def event_response(event: Event, snapshot_path: str | None = None) -> dict[str, 
         "confidence": event.confidence,
         "bbox": event.bbox,
         "point": event.point,
+        "trajectory": event.trajectory,
         "event_metadata": event.event_metadata or {},
         "status": "processed",
         "snapshot_path": snapshot_path,

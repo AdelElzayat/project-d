@@ -7,6 +7,31 @@ from sqlalchemy.orm import Session
 from app.db.models.event import Event
 
 
+def _apply_event_filters(
+    query,
+    *,
+    event_type: str | None = None,
+    camera_id: str | None = None,
+    zone_id: str | None = None,
+    track_id: int | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+):
+    if event_type:
+        query = query.where(Event.event_type == event_type)
+    if camera_id:
+        query = query.where(Event.camera_id == camera_id)
+    if zone_id:
+        query = query.where(Event.zone_id == zone_id)
+    if track_id is not None:
+        query = query.where(Event.track_id == track_id)
+    if since is not None:
+        query = query.where(Event.timestamp >= since)
+    if until is not None:
+        query = query.where(Event.timestamp <= until)
+    return query
+
+
 def list_events(db: Session, camera_id: str | None = None, limit: int = 100) -> list[Event]:
     query = select(Event)
     if camera_id:
@@ -26,19 +51,40 @@ def list_events_filtered(
     limit: int = 100,
     offset: int = 0,
 ) -> list[Event]:
-    query = select(Event)
-    if event_type:
-        query = query.where(Event.event_type == event_type)
-    if camera_id:
-        query = query.where(Event.camera_id == camera_id)
-    if zone_id:
-        query = query.where(Event.zone_id == zone_id)
-    if track_id is not None:
-        query = query.where(Event.track_id == track_id)
-    if since is not None:
-        query = query.where(Event.timestamp >= since)
-    if until is not None:
-        query = query.where(Event.timestamp <= until)
+    query = _apply_event_filters(
+        select(Event),
+        event_type=event_type,
+        camera_id=camera_id,
+        zone_id=zone_id,
+        track_id=track_id,
+        since=since,
+        until=until,
+    )
+    query = query.order_by(Event.timestamp.desc()).offset(offset).limit(limit)
+    return db.scalars(query).all()
+
+
+def list_event_trajectories(
+    db: Session,
+    *,
+    event_type: str | None = None,
+    camera_id: str | None = None,
+    zone_id: str | None = None,
+    track_id: int | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> list[Event]:
+    query = _apply_event_filters(
+        select(Event).where(Event.trajectory.is_not(None)),
+        event_type=event_type,
+        camera_id=camera_id,
+        zone_id=zone_id,
+        track_id=track_id,
+        since=since,
+        until=until,
+    )
     query = query.order_by(Event.timestamp.desc()).offset(offset).limit(limit)
     return db.scalars(query).all()
 
