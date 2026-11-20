@@ -9,6 +9,7 @@ CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
 
 FROM node:22-alpine3.22 AS build
 WORKDIR /app
+ARG VITE_API_BASE_URL=/api
 COPY package*.json ./
 RUN npm ci
 COPY . .
