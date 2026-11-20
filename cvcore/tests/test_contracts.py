@@ -145,3 +145,29 @@ def test_event_round_trips_complete_message_and_defaults():
     )
     assert minimal.payload.metadata == {}
     assert minimal.payload.zone_id is None
+
+
+def test_event_round_trips_trajectory_and_validates_points():
+    payload = {
+        "event_id": "evt-3",
+        "event_type": "line_crossed",
+        "trajectory": [{"x": 10, "y": 20}, {"x": 30, "y": 40}],
+    }
+
+    event = Event(camera_id="cam-01", payload=payload)
+    minimal = Event(
+        camera_id="cam-01",
+        payload={"event_id": "evt-4", "event_type": "track_created"},
+    )
+
+    assert minimal.payload.trajectory is None
+    assert [(point.x, point.y) for point in event.payload.trajectory] == [
+        (10.0, 20.0),
+        (30.0, 40.0),
+    ]
+    assert Event.model_validate_json(event.model_dump_json()) == event
+    with pytest.raises(ValidationError):
+        Event(
+            camera_id="cam-01",
+            payload={**payload, "trajectory": [{"x": -1, "y": 20}]},
+        )

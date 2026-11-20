@@ -9,6 +9,7 @@ from cvcore.tracking.trajectory import (
     displacement,
     euclidean_distance,
     path_length,
+    simplify_trajectory,
 )
 
 
@@ -85,3 +86,42 @@ def test_history_prune_and_reset():
     assert history.path_length(99) == 0.0
     history.reset()
     assert history.track_ids() == []
+
+
+def test_simplify_trajectory_removes_collinear_and_duplicate_points():
+    assert simplify_trajectory([(0, 0), (1, 0), (2, 0), (3, 0)]) == [
+        (0.0, 0.0),
+        (3.0, 0.0),
+    ]
+    assert simplify_trajectory([(1, 1), (1, 1), (2, 2)]) == [
+        (1.0, 1.0),
+        (2.0, 2.0),
+    ]
+
+
+def test_simplify_trajectory_keeps_sharp_turns():
+    assert simplify_trajectory([(0, 0), (5, 0), (5, 5)], tolerance=1.0) == [
+        (0.0, 0.0),
+        (5.0, 0.0),
+        (5.0, 5.0),
+    ]
+
+
+def test_simplify_trajectory_downsamples_to_max_points():
+    points = [(float(index), float(index % 2) * 10) for index in range(21)]
+    simplified = simplify_trajectory(points, tolerance=0.0, max_points=5)
+
+    assert len(simplified) == 5
+    assert simplified[0] == points[0]
+    assert simplified[-1] == points[-1]
+
+
+@pytest.mark.parametrize(
+    ("tolerance", "max_points"),
+    [(-1.0, 12), (float("nan"), 12), (float("inf"), 12), (2.0, 1)],
+)
+def test_simplify_trajectory_rejects_invalid_options(tolerance, max_points):
+    with pytest.raises(ValueError):
+        simplify_trajectory(
+            [(0, 0), (1, 1)], tolerance=tolerance, max_points=max_points
+        )

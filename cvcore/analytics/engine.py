@@ -30,9 +30,16 @@ from contracts.zone_events import (
     RuleType,
     ZoneConfig,
 )
-from cvcore.tracking.trajectory import bbox_reference_point
+from cvcore.tracking.trajectory import (
+    TrajectoryHistory,
+    bbox_reference_point,
+    simplify_trajectory,
+)
 
 _DEFAULT_CROSSING_GRACE_SECONDS = 5.0
+_TRAJECTORY_HISTORY_LENGTH = 50
+_TRAJECTORY_TOLERANCE_PX = 2.0
+_TRAJECTORY_MAX_POINTS = 12
 _SUPPORTED_RULES = {
     RuleType.LINE_CROSSING,
     RuleType.ZONE_ENTRY,
@@ -69,6 +76,7 @@ class AnalyticsEngine:
         self._dwell_threshold_reached: set[tuple[str, str, int]] = set()
         self._last_rule_timestamps: dict[str, float] = {}
         self._rule_timestamp_sources: dict[str, bool] = {}
+        self._trajectories: dict[str, TrajectoryHistory] = {}
 
     def process(
         self,
@@ -192,6 +200,18 @@ class AnalyticsEngine:
                     direction = _DIRECTIONS[sector]
 
             if configured_zones is not None and rule_timestamp is not None:
+                trajectory_history = self._trajectories.get(camera_id)
+                if trajectory_history is None:
+                    trajectory_history = TrajectoryHistory(
+                        max_length=_TRAJECTORY_HISTORY_LENGTH
+                    )
+                    self._trajectories[camera_id] = trajectory_history
+                trajectory_history.update(track_id, point)
+                trajectory = simplify_trajectory(
+                    trajectory_history.history(track_id),
+                    tolerance=_TRAJECTORY_TOLERANCE_PX,
+                    max_points=_TRAJECTORY_MAX_POINTS,
+                )
                 for zone in configured_zones:
                     if not zone.enabled or zone.camera_id != camera_id:
                         continue
@@ -202,6 +222,7 @@ class AnalyticsEngine:
                             point,
                             previous_point,
                             rule_timestamp,
+                            trajectory,
                         )
                     )
 
@@ -267,13 +288,14 @@ class AnalyticsEngine:
         point: tuple[float, float],
         previous_point: tuple[float, float] | None,
         timestamp: float,
+        trajectory: list[tuple[float, float]],
     ) -> list[Event]:
         state_key = (track.camera_id, zone.zone_id, track.track_id)
         if zone.rule_type == RuleType.LINE_CROSSING:
             if not isinstance(zone.geometry, LineGeometry):
                 raise ValueError("Line-crossing rules require line geometry.")
             return self._evaluate_line(
-                zone, track, point, previous_point, timestamp, state_key
+                zone, track, point, previous_point, timestamp, state_key, trajectory
             )
 
         if not isinstance(zone.geometry, PolygonGeometry):
@@ -291,6 +313,7 @@ class AnalyticsEngine:
                         point,
                         EventType.ENTERED_ZONE,
                         datetime.now(timezone.utc),
+                        trajectory=trajectory,
                     )
                 ]
             return []
@@ -304,6 +327,7 @@ class AnalyticsEngine:
                         point,
                         EventType.EXITED_ZONE,
                         datetime.now(timezone.utc),
+                        trajectory=trajectory,
                     )
                 ]
             return []
@@ -327,6 +351,7 @@ class AnalyticsEngine:
                             point,
                             EventType.DWELL_STARTED,
                             datetime.now(timezone.utc),
+                            trajectory=trajectory,
                             dwell_duration_seconds=elapsed,
                             threshold_seconds=threshold,
                         )
@@ -344,6 +369,7 @@ class AnalyticsEngine:
                         point,
                         EventType.DWELL_ENDED,
                         datetime.now(timezone.utc),
+                        trajectory=trajectory,
                         dwell_duration_seconds=timestamp - started_at,
                         threshold_seconds=float(zone.threshold),
                     )
@@ -358,6 +384,7 @@ class AnalyticsEngine:
         previous_point: tuple[float, float] | None,
         timestamp: float,
         state_key: tuple[str, str, int],
+        trajectory: list[tuple[float, float]],
     ) -> list[Event]:
         if not isinstance(zone.geometry, LineGeometry):
             raise TypeError("Line-crossing rules require line geometry.")
@@ -398,6 +425,7 @@ class AnalyticsEngine:
                 point,
                 EventType.LINE_CROSSED,
                 datetime.now(timezone.utc),
+                trajectory=trajectory,
                 direction=direction,
                 grace_window_ms=round(grace_seconds * 1000),
             )
@@ -415,6 +443,7 @@ class AnalyticsEngine:
         self._dwell_threshold_reached.clear()
         self._last_rule_timestamps.clear()
         self._rule_timestamp_sources.clear()
+        self._trajectories.clear()
 
 
 def _signed_side(
@@ -487,6 +516,8 @@ def _make_event(
     point: tuple[float, float],
     event_type: EventType,
     timestamp: datetime,
+    *,
+    trajectory: list[tuple[float, float]],
     **metadata: float | str,
 ) -> Event:
     return Event(
@@ -502,6 +533,7 @@ def _make_event(
             confidence=track.confidence,
             bbox=track.bbox,
             point=Point(x=point[0], y=point[1]),
+            trajectory=[Point(x=x, y=y) for x, y in trajectory],
             metadata=metadata,
         ),
     )

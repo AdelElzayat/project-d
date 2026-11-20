@@ -352,3 +352,53 @@ def test_rule_timestamps_must_not_move_backwards():
 
     with pytest.raises(ValueError, match="must not move backwards"):
         engine.process([make_track(1)], zones=[zone], timestamp=1)
+
+
+def test_events_attach_simplified_trajectory_of_the_event_track():
+    engine = AnalyticsEngine()
+    zone = make_zone(RuleType.LINE_CROSSING, horizontal_line())
+
+    engine.process([make_track(1, y=0)], zones=[zone], timestamp=0)
+    result = engine.process([make_track(1, y=20)], zones=[zone], timestamp=1)
+
+    assert len(result.events) == 1
+    trajectory = result.events[0].payload.trajectory
+    assert [(point.x, point.y) for point in trajectory] == [
+        (5.0, 20.0),
+        (5.0, 40.0),
+    ]
+
+
+def test_event_trajectory_is_bounded_by_max_points():
+    engine = AnalyticsEngine()
+    zone = make_zone(RuleType.LINE_CROSSING, horizontal_line())
+
+    for frame in range(30):
+        y = 2 if frame % 2 == 0 else 6
+        engine.process([make_track(1, x=frame, y=y)], zones=[zone], timestamp=frame)
+    result = engine.process([make_track(1, x=30, y=20)], zones=[zone], timestamp=30)
+
+    assert len(result.events) == 1
+    trajectory = result.events[0].payload.trajectory
+    assert len(trajectory) == 12
+    assert (trajectory[0].x, trajectory[0].y) == (5.0, 22.0)
+    assert (trajectory[-1].x, trajectory[-1].y) == (35.0, 40.0)
+
+
+def test_reset_clears_trajectory_state():
+    engine = AnalyticsEngine()
+    zone = make_zone(RuleType.LINE_CROSSING, horizontal_line())
+
+    engine.process([make_track(1, y=0)], zones=[zone], timestamp=0)
+    engine.process([make_track(1, y=20)], zones=[zone], timestamp=1)
+    engine.reset()
+
+    engine.process([make_track(1, y=20)], zones=[zone], timestamp=0)
+    result = engine.process([make_track(1, y=0)], zones=[zone], timestamp=1)
+
+    assert len(result.events) == 1
+    trajectory = result.events[0].payload.trajectory
+    assert [(point.x, point.y) for point in trajectory] == [
+        (5.0, 40.0),
+        (5.0, 20.0),
+    ]

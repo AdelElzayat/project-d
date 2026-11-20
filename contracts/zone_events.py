@@ -183,6 +183,7 @@ class EventPayload(BaseModel):
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     bbox: tuple[float, float, float, float] | None = None
     point: Point | None = None
+    trajectory: list[Point] | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")

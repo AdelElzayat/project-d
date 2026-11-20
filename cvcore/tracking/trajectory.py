@@ -1,5 +1,6 @@
 from collections import deque
 from collections.abc import Iterable
+from math import isfinite
 
 from shapely.geometry import LineString, Point
 
@@ -47,6 +48,69 @@ def displacement(points: list[tuple[float, float]]) -> float:
     end = points[-1]
     return euclidean_distance(
         (float(start[0]), float(start[1])), (float(end[0]), float(end[1]))
+    )
+
+
+def simplify_trajectory(
+    points: Iterable[tuple[float, float]],
+    *,
+    tolerance: float = 2.0,
+    max_points: int = 12,
+) -> list[tuple[float, float]]:
+    if not isfinite(tolerance) or tolerance < 0:
+        raise ValueError("tolerance must be a finite non-negative number.")
+    if not isinstance(max_points, int) or max_points < 2:
+        raise ValueError("max_points must be an integer of at least 2.")
+
+    coords: list[tuple[float, float]] = []
+    for x, y in points:
+        point = (float(x), float(y))
+        if not coords or point != coords[-1]:
+            coords.append(point)
+    if len(coords) < 3:
+        return coords
+
+    simplified = _simplify_segment(coords, float(tolerance))
+    if len(simplified) <= max_points:
+        return simplified
+
+    last_index = len(simplified) - 1
+    step = last_index / (max_points - 1)
+    indices = sorted({round(index * step) for index in range(max_points)})
+    return [simplified[index] for index in indices]
+
+
+def _simplify_segment(
+    points: list[tuple[float, float]], tolerance: float
+) -> list[tuple[float, float]]:
+    if len(points) <= 2:
+        return list(points)
+
+    first, last = points[0], points[-1]
+    dx, dy = last[0] - first[0], last[1] - first[1]
+    length_squared = dx * dx + dy * dy
+    threshold_squared = tolerance * tolerance
+    farthest_index = -1
+    farthest_distance = threshold_squared
+
+    for index in range(1, len(points) - 1):
+        x, y = points[index]
+        if length_squared == 0:
+            distance_squared = (x - first[0]) ** 2 + (y - first[1]) ** 2
+        else:
+            projection = ((x - first[0]) * dx + (y - first[1]) * dy) / length_squared
+            projection = min(1.0, max(0.0, projection))
+            nearest_x = first[0] + projection * dx
+            nearest_y = first[1] + projection * dy
+            distance_squared = (x - nearest_x) ** 2 + (y - nearest_y) ** 2
+        if distance_squared > farthest_distance:
+            farthest_distance = distance_squared
+            farthest_index = index
+
+    if farthest_index < 0:
+        return [first, last]
+    return _simplify_segment(points[: farthest_index + 1], tolerance)[:-1] + (
+        _simplify_segment(points[farthest_index:], tolerance)
     )
 
 
