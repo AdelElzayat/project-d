@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { Card, EmptyState, ErrorBanner, PageHeader, StatCard, StatusPill } from '../components/ui';
 import {
   fetchAlerts,
   fetchEventStats,
@@ -98,214 +99,171 @@ export default function Overview() {
 
   return (
     <div>
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">OVERVIEW</div>
-          <h1>Overview</h1>
-          <p>
-            A live summary of cameras, detections, alerts, and worker
-            activity.
-          </p>
-        </div>
+      <PageHeader
+        eyebrow="OVERVIEW"
+        title="Overview"
+        subtitle="A live summary of cameras, detections, alerts, and worker activity."
+        actions={
+          <button
+            type="button"
+            className="button secondary"
+            disabled={loading}
+            onClick={() => void load()}
+          >
+            <RefreshCw size={15} />
+            {loading ? 'Refreshing...' : 'Refresh'}
+          </button>
+        }
+      />
 
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={loading}
-          onClick={() => void load()}
-        >
-          <RefreshCw size={15} />
-          {loading ? 'Refreshing...' : 'Refresh'}
-        </button>
-      </div>
-
-      {error && <p className="form-error">{error}</p>}
+      {error && <ErrorBanner message={error} />}
 
       <div className="stats-grid">
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>Total cameras</span>
-            <div className="stat-icon purple">
-              <Camera size={19} />
-            </div>
-          </div>
-          <strong>{cameras.length}</strong>
-          <small>Configured video sources</small>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>Online workers</span>
-            <div className="stat-icon green">
-              <Video size={19} />
-            </div>
-          </div>
-          <strong>{status?.online_workers ?? 0}</strong>
-          <small>
-            {status ? `of ${status.worker_count} registered` : 'Awaiting status'}
-          </small>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>Active alerts</span>
-            <div className="stat-icon orange">
-              <BellRing size={19} />
-            </div>
-          </div>
-          <strong>{activeAlerts.length}</strong>
-          <small>Require attention</small>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>Events recorded</span>
-            <div className="stat-icon blue">
-              <Activity size={19} />
-            </div>
-          </div>
-          <strong>{stats?.total ?? 0}</strong>
-          <small>Across all cameras</small>
-        </div>
+        <StatCard
+          label="Total cameras"
+          value={cameras.length}
+          hint="Configured video sources"
+          icon={<Camera size={19} />}
+        />
+        <StatCard
+          label="Online workers"
+          value={status?.online_workers ?? 0}
+          hint={
+            status ? `of ${status.worker_count} registered` : 'Awaiting status'
+          }
+          icon={<Video size={19} />}
+          tone="green"
+        />
+        <StatCard
+          label="Active alerts"
+          value={activeAlerts.length}
+          hint="Require attention"
+          icon={<BellRing size={19} />}
+          tone="orange"
+        />
+        <StatCard
+          label="Events recorded"
+          value={stats?.total ?? 0}
+          hint="Across all cameras"
+          icon={<Activity size={19} />}
+        />
       </div>
 
       <div className="section-heading">
         <div>
-          <h2>Current activity</h2>
-          <p>Detections and alerts from the monitoring workspace</p>
+          <h2 className="section-title">Current activity</h2>
+          <p className="section-subtitle">
+            Detections and alerts from the monitoring workspace
+          </p>
         </div>
-
-        <Link
-          className="text-link"
-          to="/live"
-        >
+        <Link className="text-link" to="/live">
           Open live monitor <Activity size={15} />
         </Link>
       </div>
 
-      <div className="content-grid">
-        <section className="panel">
-          <div className="panel-header">
-            <h3>Events by camera</h3>
-
-            <span>{stats?.total ?? 0} total</span>
-          </div>
-
+      <div className="grid-2">
+        <Card
+          title="Events by camera"
+          meta={`${stats?.total ?? 0} total`}
+          flush
+        >
           {eventsByCamera.length === 0 ? (
-            <div className="tracks-empty">
-              <h4>No events recorded</h4>
-
-              <p>Events appear here after a worker reports detections.</p>
-            </div>
+            <EmptyState
+              title="No events recorded"
+              text="Events appear here after a worker reports detections."
+            />
           ) : (
-            <div className="class-count-list">
+            <div className="bar-list">
               {eventsByCamera.map(([cameraId, count]) => (
-                <div
-                  className="class-count-row"
-                  key={cameraId}
-                >
-                  <strong>{cameraName(cameraId)}</strong>
-
-                  <span>{count}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="panel">
-          <div className="panel-header">
-            <h3>Active alerts</h3>
-
-            <Link
-              className="text-link"
-              to="/alerts"
-            >
-              View all
-            </Link>
-          </div>
-
-          {activeAlerts.length === 0 ? (
-            <div className="tracks-empty">
-              <h4>No active alerts</h4>
-
-              <p>The workspace has no alerts requiring attention.</p>
-            </div>
-          ) : (
-            <div className="live-alert-list">
-              {activeAlerts.map((alert) => (
-                <div
-                  className="live-alert-row"
-                  key={alert.alert_id}
-                >
-                  <span className={`alert-dot ${alert.severity}`}></span>
-
-                  <div className="live-alert-body">
-                    <strong>{alert.title}</strong>
-
-                    <span>{cameraName(alert.camera_id)}</span>
-
-                    <small>{formatTime(alert.triggered_at)}</small>
+                <div className="bar-row" key={cameraId}>
+                  <span className="bar-label">{cameraName(cameraId)}</span>
+                  <span className="bar-value">{count}</span>
+                  <div className="bar-track">
+                    <div
+                      className="bar-fill"
+                      style={{
+                        width: `${Math.min(100, (count / Math.max(1, stats?.total ?? 1)) * 100)}%`,
+                      }}
+                    />
                   </div>
                 </div>
               ))}
             </div>
           )}
-        </section>
+        </Card>
+
+        <Card
+          title="Active alerts"
+          actions={
+            <Link className="text-link" to="/alerts">
+              View all
+            </Link>
+          }
+          flush
+        >
+          {activeAlerts.length === 0 ? (
+            <EmptyState
+              title="No active alerts"
+              text="The workspace has no alerts requiring attention."
+            />
+          ) : (
+            <div className="list">
+              {activeAlerts.map((alert) => (
+                <div className="list-row" key={alert.alert_id}>
+                  <div className="list-main">
+                    <span className="list-title">{alert.title}</span>
+                    <span className="list-sub">
+                      {cameraName(alert.camera_id)} · {formatTime(alert.triggered_at)}
+                    </span>
+                  </div>
+                  <span className={`alert-dot ${alert.severity}`} />
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
       </div>
 
       <div className="section-heading">
         <div>
-          <h2>Worker activity</h2>
-          <p>Cameras currently publishing frames</p>
+          <h2 className="section-title">Worker activity</h2>
+          <p className="section-subtitle">Cameras currently publishing frames</p>
         </div>
       </div>
 
-      <section className="panel">
-        <div className="panel-header">
-          <h3>Workers</h3>
-
-          <span>{status?.online_workers ?? 0} online</span>
-        </div>
-
+      <Card
+        title="Workers"
+        meta={`${status?.online_workers ?? 0} online`}
+        flush
+      >
         {workers.length === 0 ? (
-          <div className="tracks-empty">
-            <h4>No workers registered</h4>
-
-            <p>Start a camera from the Live Monitor to see it here.</p>
-          </div>
+          <EmptyState
+            title="No workers registered"
+            text="Start a camera from the Live Monitor to see it here."
+          />
         ) : (
-          <div className="overview-table-wrap">
-            <table className="detail-table">
+          <div className="table-wrap">
+            <table className="data-table">
               <thead>
                 <tr>
-                  <th>CAMERA</th>
-                  <th>STATUS</th>
+                  <th>Camera</th>
+                  <th>Status</th>
                   <th>FPS</th>
-                  <th>LAST FRAME</th>
+                  <th>Last frame</th>
                 </tr>
               </thead>
-
               <tbody>
                 {workers.map((worker) => (
                   <tr key={worker.camera_id}>
                     <td>{cameraName(worker.camera_id)}</td>
-
                     <td>
-                      <span
-                        className={`status-pill ${worker.status === 'online' ? '' : 'offline'}`}
-                      >
-                        <i />
-                        {worker.status}
-                      </span>
+                      <StatusPill status={worker.status} />
                     </td>
-
                     <td>
                       {typeof worker.fps === 'number'
                         ? worker.fps.toFixed(1)
                         : '—'}
                     </td>
-
                     <td>{formatTime(worker.last_frame_at)}</td>
                   </tr>
                 ))}
@@ -313,7 +271,7 @@ export default function Overview() {
             </table>
           </div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

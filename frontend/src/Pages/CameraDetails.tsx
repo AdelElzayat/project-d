@@ -15,6 +15,15 @@ import {
   type ZoneRecord,
 } from '../Services/api';
 import { useCameras } from '../state/CameraContext';
+import {
+  Badge,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  LoadingState,
+  PageHeader,
+  StatusPill,
+} from '../components/ui';
 
 function formatDate(value?: string): string {
   if (!value) {
@@ -124,61 +133,53 @@ export default function CameraDetails() {
 
   if (!camera && !camerasLoading) {
     return (
-      <div>
-        <div className="page-heading">
-          <div>
-            <div className="eyebrow">CAMERA DETAILS</div>
-            <h1>Camera not found</h1>
-            <p>This video source is no longer available.</p>
-          </div>
-
-          <Link className="secondary-button" to="/cameras">
+      <PageHeader
+        eyebrow="CAMERA DETAILS"
+        title="Camera not found"
+        subtitle="This video source is no longer available."
+        actions={
+          <Link className="button secondary" to="/cameras">
             <ArrowLeft size={16} />
             Back to cameras
           </Link>
-        </div>
-      </div>
+        }
+      />
     );
   }
 
   return (
     <div>
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">CAMERA DETAILS</div>
-          <h1>{camera?.name ?? 'Loading camera...'}</h1>
-          <p>
-            {camera?.location || 'Location not set'} · {cameraId}
-          </p>
-        </div>
+      <PageHeader
+        eyebrow="CAMERA DETAILS"
+        title={camera?.name ?? 'Loading camera...'}
+        subtitle={`${camera?.location || 'Location not set'} · ${cameraId}`}
+        actions={
+          <div className="detail-actions">
+            <Link className="button secondary" to="/cameras">
+              <ArrowLeft size={16} />
+              Back
+            </Link>
 
-        <div className="detail-actions">
-          <Link className="secondary-button" to="/cameras">
-            <ArrowLeft size={16} />
-            Back
-          </Link>
+            <Link
+              className="button secondary"
+              to={`/editor?camera=${encodeURIComponent(cameraId ?? '')}`}
+            >
+              <CameraIcon size={16} />
+              Edit zones
+            </Link>
 
-          <Link
-            className="secondary-button"
-            to={`/editor?camera=${encodeURIComponent(cameraId ?? '')}`}
-          >
-            <CameraIcon size={16} />
-            Edit zones
-          </Link>
+            <Link className="button primary" to="/live">
+              <Radio size={16} />
+              Live view
+            </Link>
+          </div>
+        }
+      />
 
-          <Link className="primary-button" to="/live">
-            <Radio size={16} />
-            Live view
-          </Link>
-        </div>
-      </div>
-
-      {error && <p className="form-error">{error}</p>}
+      {error && <ErrorBanner message={error} />}
 
       <div className="detail-grid">
-        <section className="detail-panel">
-          <h3>Reference image</h3>
-
+        <Card title="Reference image">
           {referenceUrl ? (
             <img
               className="detail-image"
@@ -191,19 +192,16 @@ export default function CameraDetails() {
               <span>No reference image configured</span>
             </div>
           )}
-        </section>
+        </Card>
 
-        <section className="detail-panel">
-          <h3>Camera information</h3>
-
+        <Card title="Camera information">
           <dl className="detail-meta">
             <div>
               <dt>Status</dt>
               <dd>
-                <span className={`status-pill ${camera?.status ?? 'offline'}`}>
-                  <i />
+                <StatusPill status={camera?.status ?? 'offline'}>
                   {camera?.status === 'online' ? 'Online' : 'Offline'}
-                </span>
+                </StatusPill>
               </dd>
             </div>
 
@@ -229,117 +227,146 @@ export default function CameraDetails() {
               <dd>{formatDate(camera?.created_at)}</dd>
             </div>
           </dl>
-        </section>
+        </Card>
+      </div>
+
+      <div className="section-heading">
+        <div>
+          <h2 className="section-title">Configuration &amp; activity</h2>
+          <p className="section-subtitle">
+            Detection shapes and active alerts for this source
+          </p>
+        </div>
       </div>
 
       <div className="detail-grid">
-        <section className="detail-panel">
-          <div className="detail-panel-head">
-            <h3>Zones &amp; lines</h3>
-
+        <Card
+          title="Zones & lines"
+          actions={
             <Link
               className="text-link"
               to={`/editor?camera=${encodeURIComponent(cameraId ?? '')}`}
             >
               Edit
             </Link>
-          </div>
-
+          }
+        >
           {zones.length === 0 && lines.length === 0 ? (
-            <p className="detail-empty">No zones or lines configured.</p>
+            <EmptyState
+              title="No zones or lines configured."
+              icon={<CameraIcon size={20} />}
+            />
           ) : (
-            <ul className="detail-list">
+            <ul className="list">
               {zones.map((zone) => (
-                <li key={zone.zone_id}>
-                  <span>
-                    {zone.name}
-                    <small>{zone.rule_type ?? 'No rule'}</small>
+                <li key={zone.zone_id} className="list-row">
+                  <span className="list-main">
+                    <span className="list-title">{zone.name}</span>
+                    <small className="list-sub">
+                      {zone.rule_type ?? 'No rule'}
+                    </small>
                   </span>
-                  <span className="badge success">Zone</span>
+                  <Badge tone="success">Zone</Badge>
                 </li>
               ))}
 
               {lines.map((line) => (
-                <li key={line.line_id}>
-                  <span>
-                    {line.name}
-                    <small>{line.rule_type ?? 'No rule'}</small>
+                <li key={line.line_id} className="list-row">
+                  <span className="list-main">
+                    <span className="list-title">{line.name}</span>
+                    <small className="list-sub">
+                      {line.rule_type ?? 'No rule'}
+                    </small>
                   </span>
-                  <span className="badge warning">Line</span>
+                  <Badge tone="warning">Line</Badge>
                 </li>
               ))}
             </ul>
           )}
-        </section>
+        </Card>
 
-        <section className="detail-panel">
-          <div className="detail-panel-head">
-            <h3>Active alerts</h3>
-
+        <Card
+          title="Active alerts"
+          actions={
             <Link className="text-link" to="/alerts">
               View all
             </Link>
-          </div>
-
+          }
+        >
           {alerts.length === 0 ? (
-            <p className="detail-empty">No active alerts for this camera.</p>
+            <EmptyState title="No active alerts for this camera." />
           ) : (
-            <ul className="detail-list">
+            <ul className="list">
               {alerts.map((alert) => (
-                <li key={alert.alert_id}>
-                  <span>
-                    {alert.title}
-                    <small>{formatDate(alert.triggered_at)}</small>
+                <li key={alert.alert_id} className="list-row">
+                  <span className="list-main">
+                    <span className="list-title">{alert.title}</span>
+                    <small className="list-sub">
+                      {formatDate(alert.triggered_at)}
+                    </small>
                   </span>
-                  <span className={`badge ${alert.severity}`}>
+                  <Badge
+                    tone={
+                      alert.severity === 'critical'
+                        ? 'danger'
+                        : alert.severity === 'info'
+                          ? 'info'
+                          : 'warning'
+                    }
+                  >
                     {alert.severity}
-                  </span>
+                  </Badge>
                 </li>
               ))}
             </ul>
           )}
-        </section>
+        </Card>
       </div>
 
-      <section className="detail-panel">
-        <div className="detail-panel-head">
-          <h3>Recent events</h3>
-
-          <Link className="text-link" to="/events">
-            View all
-          </Link>
+      <div className="section-heading">
+        <div>
+          <h2 className="section-title">Recent events</h2>
+          <p className="section-subtitle">Latest activity detected on this camera</p>
         </div>
 
-        {loading && events.length === 0 ? (
-          <p className="detail-empty">Loading activity...</p>
-        ) : events.length === 0 ? (
-          <p className="detail-empty">No events recorded for this camera.</p>
-        ) : (
-          <table className="detail-table">
-            <thead>
-              <tr>
-                <th>Type</th>
-                <th>Zone</th>
-                <th>Track</th>
-                <th>Time</th>
-              </tr>
-            </thead>
+        <Link className="text-link" to="/events">
+          View all
+        </Link>
+      </div>
 
-            <tbody>
-              {events.map((event) => (
-                <tr key={event.event_id}>
-                  <td>{event.event_type}</td>
-                  <td>{event.zone_id || '—'}</td>
-                  <td>
-                    {event.track_id !== null ? event.track_id : '—'}
-                  </td>
-                  <td>{formatDate(event.timestamp)}</td>
+      <Card flush>
+        {loading && events.length === 0 ? (
+          <LoadingState label="Loading activity..." />
+        ) : events.length === 0 ? (
+          <EmptyState title="No events recorded for this camera." />
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Zone</th>
+                  <th>Track</th>
+                  <th>Time</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+
+              <tbody>
+                {events.map((event) => (
+                  <tr key={event.event_id}>
+                    <td>{event.event_type}</td>
+                    <td>{event.zone_id || '—'}</td>
+                    <td>
+                      {event.track_id !== null ? event.track_id : '—'}
+                    </td>
+                    <td>{formatDate(event.timestamp)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

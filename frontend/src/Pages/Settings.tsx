@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
-import { Edit2, Plus, Settings as SettingsIcon, Trash2, X } from 'lucide-react';
+import { Edit2, Plus, Settings as SettingsIcon, Trash2 } from 'lucide-react';
 
+import {
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Field,
+  LoadingState,
+  Modal,
+  PageHeader,
+  StatCard,
+} from '../components/ui';
 import { useAuth } from '../auth/AuthContext';
 import {
   deleteSetting,
@@ -45,6 +55,15 @@ function formatDate(value: string | undefined): string {
 
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+}
+
+function formatShortDate(value: string | undefined): string {
+  if (!value) {
+    return '—';
+  }
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString();
 }
 
 export default function Settings() {
@@ -159,21 +178,49 @@ export default function Settings() {
     }
   }
 
+  const updatedValues = settings
+    .map((setting) => setting.updated_at)
+    .filter((value): value is string => Boolean(value))
+    .sort();
+  const lastUpdated = updatedValues[updatedValues.length - 1];
+
   return (
     <div>
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">CONFIGURATION</div>
-          <h1>Settings</h1>
-          <p>Application key/value configuration stored by the API.</p>
-        </div>
+      <PageHeader
+        eyebrow="CONFIGURATION"
+        title="Settings"
+        subtitle="Application key/value configuration stored by the API."
+        actions={
+          isAdmin ? (
+            <button type="button" className="button primary" onClick={openAdd}>
+              <Plus size={17} />
+              Add setting
+            </button>
+          ) : undefined
+        }
+      />
 
-        {isAdmin && (
-          <button type="button" className="primary-button" onClick={openAdd}>
-            <Plus size={17} />
-            Add setting
-          </button>
-        )}
+      <div className="stats-grid">
+        <StatCard
+          label="Configured keys"
+          value={settings.length}
+          hint="Stored application settings"
+          icon={<SettingsIcon size={19} />}
+        />
+        <StatCard
+          label="Last updated"
+          value={formatShortDate(lastUpdated)}
+          hint="Most recent change"
+          icon={<Edit2 size={19} />}
+          tone="cyan"
+        />
+        <StatCard
+          label="Access level"
+          value={isAdmin ? 'Admin' : 'Read-only'}
+          hint={isAdmin ? 'Full configuration access' : 'Viewers cannot edit'}
+          icon={<SettingsIcon size={19} />}
+          tone={isAdmin ? 'green' : 'orange'}
+        />
       </div>
 
       {!isAdmin && (
@@ -182,167 +229,172 @@ export default function Settings() {
         </p>
       )}
 
-      {error && <p className="form-error">{error}</p>}
+      {error && <ErrorBanner message={error} />}
 
-      <div className="camera-table-wrap">
-        <table className="camera-table">
-          <thead>
-            <tr>
-              <th>KEY</th>
-              <th>VALUE</th>
-              <th>DESCRIPTION</th>
-              <th>UPDATED</th>
-              {isAdmin && <th>ACTIONS</th>}
-            </tr>
-          </thead>
-
-          <tbody>
-            {loading && (
-              <tr>
-                <td colSpan={isAdmin ? 5 : 4}>
-                  <div className="table-empty">Loading settings...</div>
-                </td>
-              </tr>
-            )}
-
-            {settings.map((setting) => (
-              <tr key={setting.key}>
-                <td className="setting-key">{setting.key}</td>
-                <td>
-                  <span className="setting-value">
-                    {formatValue(setting.value)}
-                  </span>
-                </td>
-                <td>{setting.description || '—'}</td>
-                <td>{formatDate(setting.updated_at)}</td>
-                {isAdmin && (
-                  <td>
-                    <div className="table-actions">
-                      <button
-                        onClick={() => openEdit(setting)}
-                        aria-label={`Edit ${setting.key}`}
-                      >
-                        <Edit2 size={16} />
-                      </button>
-                      <button
-                        className="danger-action"
-                        onClick={() => void handleDelete(setting)}
-                        aria-label={`Delete ${setting.key}`}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  </td>
-                )}
-              </tr>
-            ))}
-
-            {!loading && settings.length === 0 && (
-              <tr>
-                <td colSpan={isAdmin ? 5 : 4}>
-                  <div className="table-empty">
-                    <SettingsIcon size={25} />
-                    <b>No settings configured</b>
-                    <span>
-                      {isAdmin
-                        ? 'Add a key to store application configuration.'
-                        : 'Settings will appear here once configured.'}
-                    </span>
-                  </div>
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+      <div className="section-heading">
+        <div>
+          <h2 className="section-title">Configuration keys</h2>
+          <p className="section-subtitle">
+            Values are parsed as JSON when possible
+          </p>
+        </div>
       </div>
 
-      {showForm && isAdmin && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setShowForm(false);
-            }
-          }}
-        >
-          <div className="modal-card">
-            <div className="modal-heading">
-              <div>
-                <div className="eyebrow">
-                  {editingKey ? 'UPDATE SETTING' : 'NEW SETTING'}
-                </div>
-                <h2>{editingKey ? 'Edit setting' : 'Add a setting'}</h2>
-                <p>Values are stored as JSON when possible.</p>
-              </div>
+      <Card
+        title="Settings"
+        subtitle="All stored configuration entries"
+        meta={`${settings.length} keys`}
+        flush
+      >
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Key</th>
+                <th>Value</th>
+                <th>Description</th>
+                <th>Updated</th>
+                {isAdmin && <th>Actions</th>}
+              </tr>
+            </thead>
 
+            <tbody>
+              {loading && (
+                <tr>
+                  <td colSpan={isAdmin ? 5 : 4}>
+                    <LoadingState label="Loading settings..." />
+                  </td>
+                </tr>
+              )}
+
+              {settings.map((setting) => (
+                <tr key={setting.key}>
+                  <td className="setting-key">{setting.key}</td>
+                  <td>
+                    <span className="setting-value">
+                      {formatValue(setting.value)}
+                    </span>
+                  </td>
+                  <td>{setting.description || '—'}</td>
+                  <td>{formatDate(setting.updated_at)}</td>
+                  {isAdmin && (
+                    <td>
+                      <div className="table-actions">
+                        <button
+                          type="button"
+                          className="icon-action"
+                          onClick={() => openEdit(setting)}
+                          aria-label={`Edit ${setting.key}`}
+                        >
+                          <Edit2 size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-action danger"
+                          onClick={() => void handleDelete(setting)}
+                          aria-label={`Delete ${setting.key}`}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+
+              {!loading && settings.length === 0 && (
+                <tr>
+                  <td colSpan={isAdmin ? 5 : 4}>
+                    <EmptyState
+                      icon={<SettingsIcon size={25} />}
+                      title="No settings configured"
+                      text={
+                        isAdmin
+                          ? 'Add a key to store application configuration.'
+                          : 'Settings will appear here once configured.'
+                      }
+                    />
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {showForm && isAdmin && (
+        <Modal
+          eyebrow={editingKey ? 'UPDATE SETTING' : 'NEW SETTING'}
+          title={editingKey ? 'Edit setting' : 'Add a setting'}
+          subtitle="Values are stored as JSON when possible."
+          onClose={() => setShowForm(false)}
+          footer={
+            <>
               <button
                 type="button"
-                className="modal-close"
+                className="button secondary"
                 onClick={() => setShowForm(false)}
-                aria-label="Close form"
               >
-                <X size={19} />
+                Cancel
               </button>
-            </div>
+              <button
+                type="submit"
+                form="setting-form"
+                className="button primary"
+                disabled={saving}
+              >
+                {saving ? 'Saving...' : 'Save setting'}
+              </button>
+            </>
+          }
+        >
+          <form
+            id="setting-form"
+            onSubmit={submit}
+            style={{ display: 'grid', gap: 14 }}
+          >
+            <Field label="Key *" htmlFor="setting-key">
+              <input
+                id="setting-key"
+                className="input"
+                value={form.key}
+                onChange={(event) =>
+                  setForm({ ...form, key: event.target.value })
+                }
+                disabled={Boolean(editingKey)}
+                placeholder="e.g. zone_entry_cooldown_ms"
+                required
+              />
+            </Field>
 
-            <form onSubmit={submit} className="camera-form">
-              <label>
-                Key *
-                <input
-                  value={form.key}
-                  onChange={(event) =>
-                    setForm({ ...form, key: event.target.value })
-                  }
-                  disabled={Boolean(editingKey)}
-                  placeholder="e.g. zone_entry_cooldown_ms"
-                  required
-                />
-              </label>
+            <Field label="Value *" htmlFor="setting-value">
+              <input
+                id="setting-value"
+                className="input"
+                value={form.value}
+                onChange={(event) =>
+                  setForm({ ...form, value: event.target.value })
+                }
+                placeholder='e.g. 5000 or "enabled"'
+                required
+              />
+            </Field>
 
-              <label>
-                Value *
-                <input
-                  value={form.value}
-                  onChange={(event) =>
-                    setForm({ ...form, value: event.target.value })
-                  }
-                  placeholder='e.g. 5000 or "enabled"'
-                  required
-                />
-              </label>
+            <Field label="Description" htmlFor="setting-description">
+              <input
+                id="setting-description"
+                className="input"
+                value={form.description}
+                onChange={(event) =>
+                  setForm({ ...form, description: event.target.value })
+                }
+                placeholder="What this setting controls"
+              />
+            </Field>
 
-              <label>
-                Description
-                <input
-                  value={form.description}
-                  onChange={(event) =>
-                    setForm({ ...form, description: event.target.value })
-                  }
-                  placeholder="What this setting controls"
-                />
-              </label>
-
-              {formError && <p className="form-error">{formError}</p>}
-
-              <div className="modal-actions">
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => setShowForm(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="primary-button"
-                  disabled={saving}
-                >
-                  {saving ? 'Saving...' : 'Save setting'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            {formError && <ErrorBanner message={formError} />}
+          </form>
+        </Modal>
       )}
     </div>
   );

@@ -9,6 +9,13 @@ import {
   type TrajectoryPoint,
 } from '../Services/api';
 import { useCameras } from '../state/CameraContext';
+import {
+  Card,
+  EmptyState,
+  ErrorBanner,
+  LoadingState,
+  PageHeader,
+} from '../components/ui';
 
 function formatDate(value: string | null | undefined): string {
   if (!value) {
@@ -129,45 +136,40 @@ export default function EventDetails() {
 
   return (
     <div>
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">EVENT DETAILS</div>
-          <h1>{event?.event_type ?? 'Event'}</h1>
-          <p>
-            {formatDate(event?.timestamp)} · {cameraName}
-          </p>
-        </div>
-
-        <div className="detail-actions">
-          <Link className="secondary-button" to="/events">
-            <ArrowLeft size={16} />
-            Back to events
-          </Link>
-
-          {event && (
-            <Link
-              className="secondary-button"
-              to={`/cameras/${encodeURIComponent(event.camera_id)}`}
-            >
-              <CameraIcon size={16} />
-              View camera
+      <PageHeader
+        eyebrow="EVENT DETAILS"
+        title={event?.event_type ?? 'Event'}
+        subtitle={`${formatDate(event?.timestamp)} · ${cameraName}`}
+        actions={
+          <div className="detail-actions">
+            <Link className="button secondary" to="/events">
+              <ArrowLeft size={16} />
+              Back to events
             </Link>
-          )}
-        </div>
-      </div>
 
-      {error && <p className="form-error">{error}</p>}
-      {loading && <p className="detail-empty">Loading event...</p>}
+            {event && (
+              <Link
+                className="button secondary"
+                to={`/cameras/${encodeURIComponent(event.camera_id)}`}
+              >
+                <CameraIcon size={16} />
+                View camera
+              </Link>
+            )}
+          </div>
+        }
+      />
+
+      {error && <ErrorBanner message={error} />}
+      {loading && <LoadingState label="Loading event..." />}
 
       {event && (
         <>
           <div className="detail-grid">
-            <section className="detail-panel">
-              <div className="detail-panel-head">
-                <h3>Snapshot</h3>
-                <span>{event.snapshot_path ? 'Captured frame' : 'No capture'}</span>
-              </div>
-
+            <Card
+              title="Snapshot"
+              meta={event.snapshot_path ? 'Captured frame' : 'No capture'}
+            >
               {canDisplaySnapshot(event.snapshot_path) ? (
                 <img
                   className="detail-image"
@@ -187,14 +189,12 @@ export default function EventDetails() {
                   )}
                 </div>
               )}
-            </section>
+            </Card>
 
-            <section className="detail-panel">
-              <div className="detail-panel-head">
-                <h3>Event information</h3>
-                <span>{event.status ?? 'processed'}</span>
-              </div>
-
+            <Card
+              title="Event information"
+              meta={event.status ?? 'processed'}
+            >
               <dl className="detail-meta">
                 <div>
                   <dt>Event ID</dt>
@@ -235,15 +235,22 @@ export default function EventDetails() {
                   <dd className="detail-mono">{formatValue(event.point)}</dd>
                 </div>
               </dl>
-            </section>
+            </Card>
           </div>
 
-          <section className="detail-panel">
-            <div className="detail-panel-head">
-              <h3>Trajectory</h3>
-              <span>{event.trajectory?.length ?? 0} points</span>
+          <div className="section-heading">
+            <div>
+              <h2 className="section-title">Trajectory</h2>
+              <p className="section-subtitle">
+                {event.trajectory?.length ?? 0} points recorded
+              </p>
             </div>
+          </div>
 
+          <Card
+            title="Movement path"
+            meta={`${event.trajectory?.length ?? 0} points`}
+          >
             {trajectory ? (
               <div className="trajectory-plot">
                 <svg viewBox="0 0 600 340" role="img" aria-label="Event trajectory">
@@ -278,12 +285,12 @@ export default function EventDetails() {
                 </svg>
               </div>
             ) : (
-              <div className="detail-placeholder">
-                <Route size={28} />
-                <span>No trajectory points recorded for this event</span>
-              </div>
+              <EmptyState
+                title="No trajectory points recorded for this event"
+                icon={<Route size={24} />}
+              />
             )}
-          </section>
+          </Card>
         </>
       )}
     </div>

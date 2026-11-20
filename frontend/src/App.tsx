@@ -10,6 +10,7 @@ import {
 
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import { LoadingState } from './components/ui';
 import Layout from './Layouts/Layout';
 
 import Login from './Pages/Login';
@@ -45,7 +46,7 @@ function AdminRoute() {
   const { role } = useAuth();
 
   if (role === null) {
-    return <div className="table-empty">Loading...</div>;
+    return <LoadingState label="Checking permissions..." />;
   }
 
   if (role !== 'admin') {

@@ -3,6 +3,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import {
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Field,
+  PageHeader,
+  StatCard,
+} from '../components/ui';
+import {
   fetchEvents,
   getApiBaseUrl,
   type EventRecord,
@@ -125,122 +133,173 @@ export default function Events() {
 
   return (
     <div className="page">
-      <div className="page-header">
-        <div>
-          <h2>Events</h2>
-          <p>View detected events from your cameras.</p>
-        </div>
-      </div>
+      <PageHeader
+        title="Events"
+        subtitle="View detected events from your cameras."
+      />
 
-      {error && <div className="error-banner">{error}</div>}
+      {error && <ErrorBanner message={error} />}
 
-      <section className="panel">
-        <div className="panel-header">
-          <h3>Live Counters</h3>
-        </div>
-        <div className="counters-grid">
-          <div className="counter-card">
-            <span className="counter-label">Total Events</span>
-            <span className="counter-value">{total}</span>
+      <div className="analytics-charts">
+        <Card title="Live Counters" meta={`${total} total`}>
+          <div className="stats-grid">
+            <StatCard
+              label="Total Events"
+              value={total}
+              hint="Events in the current log"
+            />
+            {typeList.map((type) => (
+              <StatCard
+                key={type}
+                label={type}
+                value={counters[type] || 0}
+                tone="cyan"
+              />
+            ))}
           </div>
-          {typeList.map((type) => (
-            <div key={type} className="counter-card">
-              <span className="counter-label">{type}</span>
-              <span className="counter-value">{counters[type] || 0}</span>
+        </Card>
+
+        <Card title="Filters">
+          <div className="filter-grid">
+            <Field label="Event Type" htmlFor="events-type">
+              <select
+                id="events-type"
+                className="select"
+                value={filters.event_type}
+                onChange={(e) => handleFilterChange('event_type', e.target.value)}
+              >
+                <option value="">All</option>
+                {typeList.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <Field label="Camera" htmlFor="events-camera">
+              <select
+                id="events-camera"
+                className="select"
+                value={filters.camera_id}
+                onChange={(e) => handleFilterChange('camera_id', e.target.value)}
+              >
+                <option value="">All</option>
+                {cameraList.map((cam) => (
+                  <option key={cam} value={cam}>
+                    {cam}
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <Field label="Zone ID" htmlFor="events-zone">
+              <input
+                id="events-zone"
+                className="input"
+                value={filters.zone_id}
+                onChange={(e) => handleFilterChange('zone_id', e.target.value)}
+                placeholder="All zones"
+              />
+            </Field>
+
+            <Field label="Track ID" htmlFor="events-track">
+              <input
+                id="events-track"
+                className="input"
+                value={filters.track_id}
+                onChange={(e) => handleFilterChange('track_id', e.target.value)}
+                placeholder="All tracks"
+              />
+            </Field>
+
+            <Field label="From" htmlFor="events-since">
+              <input
+                id="events-since"
+                className="input"
+                type="datetime-local"
+                value={filters.since}
+                onChange={(e) => handleFilterChange('since', e.target.value)}
+              />
+            </Field>
+
+            <Field label="To" htmlFor="events-until">
+              <input
+                id="events-until"
+                className="input"
+                type="datetime-local"
+                value={filters.until}
+                onChange={(e) => handleFilterChange('until', e.target.value)}
+              />
+            </Field>
+
+            <div className="filter-actions">
+              <button
+                type="button"
+                className="button primary"
+                onClick={loadEvents}
+              >
+                Apply
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={handleReset}
+              >
+                Reset
+              </button>
             </div>
-          ))}
-        </div>
-      </section>
+          </div>
+        </Card>
 
-      <section className="panel">
-        <div className="panel-header">
-          <h3>Filters</h3>
-        </div>
-        <div className="filters-grid">
-          <div className="filter-field">
-            <label>Event Type</label>
-            <select value={filters.event_type} onChange={(e) => handleFilterChange('event_type', e.target.value)}>
-              <option value="">All</option>
-              {typeList.map((type) => <option key={type} value={type}>{type}</option>)}
-            </select>
-          </div>
-          <div className="filter-field">
-            <label>Camera</label>
-            <select value={filters.camera_id} onChange={(e) => handleFilterChange('camera_id', e.target.value)}>
-              <option value="">All</option>
-              {cameraList.map((cam) => <option key={cam} value={cam}>{cam}</option>)}
-            </select>
-          </div>
-          <div className="filter-field">
-            <label>Zone ID</label>
-            <input value={filters.zone_id} onChange={(e) => handleFilterChange('zone_id', e.target.value)} placeholder="All zones" />
-          </div>
-          <div className="filter-field">
-            <label>Track ID</label>
-            <input value={filters.track_id} onChange={(e) => handleFilterChange('track_id', e.target.value)} placeholder="All tracks" />
-          </div>
-          <div className="filter-field">
-            <label>From</label>
-            <input type="datetime-local" value={filters.since} onChange={(e) => handleFilterChange('since', e.target.value)} />
-          </div>
-          <div className="filter-field">
-            <label>To</label>
-            <input type="datetime-local" value={filters.until} onChange={(e) => handleFilterChange('until', e.target.value)} />
-          </div>
-          <div className="filter-actions">
-            <button className="secondary-button" onClick={loadEvents}>Apply</button>
-            <button className="secondary-button" onClick={handleReset}>Reset</button>
-          </div>
-        </div>
-      </section>
-
-      <section className="panel">
-        <div className="panel-header">
-          <h3>Event Log</h3>
-          {loading && <span className="loading-badge">Loading...</span>}
-        </div>
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Event ID</th>
-                <th>Type</th>
-                <th>Camera</th>
-                <th>Zone</th>
-                <th>Track</th>
-                <th>Time</th>
-                <th>Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {events.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="empty-row">No events found</td>
-                </tr>
-              ) : (
-                events.map((event) => (
-                  <tr key={event.event_id}>
-                    <td>{event.event_id}</td>
-                    <td>{event.event_type}</td>
-                    <td>{event.camera_id}</td>
-                    <td>{event.zone_id || '—'}</td>
-                    <td>{event.track_id !== null ? event.track_id : '—'}</td>
-                    <td>{new Date(event.timestamp).toLocaleString()}</td>
-                    <td>
-                      <Link
-                        className="text-link"
-                        to={`/events/${encodeURIComponent(event.event_id)}`}
-                      >
-                        View
-                      </Link>
-                    </td>
+        <Card
+          title="Event Log"
+          meta={
+            loading ? <span className="loading-badge">Loading...</span> : undefined
+          }
+          flush
+        >
+          {events.length === 0 ? (
+            <EmptyState title="No events found" />
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Event ID</th>
+                    <th>Type</th>
+                    <th>Camera</th>
+                    <th>Zone</th>
+                    <th>Track</th>
+                    <th>Time</th>
+                    <th>Details</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                </thead>
+                <tbody>
+                  {events.map((event) => (
+                    <tr key={event.event_id}>
+                      <td className="cell-mono">{event.event_id}</td>
+                      <td>{event.event_type}</td>
+                      <td>{event.camera_id}</td>
+                      <td>{event.zone_id || '—'}</td>
+                      <td>{event.track_id !== null ? event.track_id : '—'}</td>
+                      <td>{new Date(event.timestamp).toLocaleString()}</td>
+                      <td>
+                        <Link
+                          className="text-link"
+                          to={`/events/${encodeURIComponent(event.event_id)}`}
+                        >
+                          View
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }

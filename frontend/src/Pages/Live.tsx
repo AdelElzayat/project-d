@@ -1,8 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { Play, Square } from 'lucide-react';
+import {
+  Activity,
+  BellRing,
+  Car,
+  Play,
+  Square,
+  Users,
+  Video,
+} from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import {
+  Badge,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Field,
+  PageHeader,
+  StatCard,
+  StatusPill,
+} from '../components/ui';
 import { useAuth } from '../auth/AuthContext';
 import {
   fetchAlerts,
@@ -267,230 +285,243 @@ function Live() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h2>Live Monitoring</h2>
+    <div>
+      <PageHeader
+        eyebrow="MONITORING"
+        title="Live Monitoring"
+        subtitle="Real-time video analytics and tracking."
+        actions={
+          <StatusPill status={connected ? 'online' : 'critical'}>
+            {connected ? 'Live' : 'Disconnected'}
+          </StatusPill>
+        }
+      />
 
-          <p>
-            Real-time video analytics and tracking.
-          </p>
+      {actionError && <ErrorBanner message={actionError} />}
+      {alertError && <ErrorBanner message={alertError} />}
+
+      {actionNotice && <div className="live-notice">{actionNotice}</div>}
+
+      <Card
+        title="Stream source"
+        subtitle={
+          selectedCamera
+            ? `${selectedCamera.name} · ${selectedCameraId}`
+            : 'No camera selected'
+        }
+      >
+        <div className="page-actions">
+          <div className="live-control-field">
+            <Field label="Camera" htmlFor="live-camera">
+              <select
+                id="live-camera"
+                className="select"
+                value={selectedCameraId}
+                onChange={(event) => setSelectedCameraId(event.target.value)}
+              >
+                <option value="">Select a camera</option>
+
+                {cameras.map((camera) => (
+                  <option
+                    key={camera.camera_id}
+                    value={camera.camera_id}
+                  >
+                    {camera.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+
+          {role === 'admin' && selectedCameraId && (
+            <div className="live-actions">
+              <button
+                type="button"
+                className="button primary"
+                disabled={busyAction !== null}
+                onClick={() => void handleControl('start')}
+              >
+                <Play size={15} />
+                {busyAction === 'start' ? 'Starting...' : 'Start'}
+              </button>
+
+              <button
+                type="button"
+                className="button secondary"
+                disabled={busyAction !== null}
+                onClick={() => void handleControl('stop')}
+              >
+                <Square size={14} />
+                {busyAction === 'stop' ? 'Stopping...' : 'Stop'}
+              </button>
+            </div>
+          )}
         </div>
+      </Card>
 
-        <div
-          className={
-            connected
-              ? 'connection-status connected'
-              : 'connection-status'
-          }
-        >
-          <span></span>
-
-          {connected ? 'Live' : 'Disconnected'}
+      <div className="section-heading">
+        <div>
+          <h2 className="section-title">Video feed</h2>
+          <p className="section-subtitle">
+            Live frames published by the selected worker
+          </p>
         </div>
       </div>
 
-      <section className="live-controls">
-        <label>
-          <span>Camera</span>
-
-          <select
-            value={selectedCameraId}
-            onChange={(event) => setSelectedCameraId(event.target.value)}
-          >
-            <option value="">Select a camera</option>
-
-            {cameras.map((camera) => (
-              <option
-                key={camera.camera_id}
-                value={camera.camera_id}
-              >
-                {camera.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {role === 'admin' && selectedCameraId && (
-          <div className="live-actions">
-            <button
-              type="button"
-              className="primary-button"
-              disabled={busyAction !== null}
-              onClick={() => void handleControl('start')}
-            >
-              <Play size={15} />
-              {busyAction === 'start' ? 'Starting...' : 'Start'}
-            </button>
-
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={busyAction !== null}
-              onClick={() => void handleControl('stop')}
-            >
-              <Square size={14} />
-              {busyAction === 'stop' ? 'Stopping...' : 'Stop'}
-            </button>
-          </div>
-        )}
-      </section>
-
-      {actionError && <p className="form-error">{actionError}</p>}
-
-      {actionNotice && <p className="live-notice">{actionNotice}</p>}
-
-      <section className="video-viewer">
-        {!selectedCameraId ? (
-          <div className="video-placeholder">
-            <div className="video-icon">▣</div>
-
-            <h3>Live Video Stream</h3>
-
-            <p>
-              Select a camera to view its live stream.
-            </p>
-          </div>
-        ) : streamFailed ? (
-          <div className="video-placeholder">
-            <div className="video-icon">▣</div>
-
-            <h3>Live Video Stream</h3>
-
-            <p>
-              Start the worker to publish the MJPEG stream.
-            </p>
-
-            <button
-              className="secondary-button"
-              onClick={() => setStreamFailed(false)}
-            >
-              Retry stream
-            </button>
-          </div>
-        ) : (
-          <img
-            key={mjpegUrl}
-            className="video-stream"
-            src={mjpegUrl}
-            alt={`Live video stream for ${selectedCamera?.name ?? selectedCameraId}`}
-            onError={() => setStreamFailed(true)}
-          />
-        )}
-      </section>
-
-      <section className="live-stats">
-        <LiveStat
-          title="Persons"
-          value={snapshot.counts.persons}
-        />
-
-        <LiveStat
-          title="Vehicles"
-          value={snapshot.counts.vehicles}
-        />
-
-        <LiveStat
-          title="Active Tracks"
-          value={snapshot.counts.tracks}
-        />
-
-        <LiveStat
-          title="Events"
-          value={snapshot.counts.events}
-        />
-      </section>
-
-      <div className="content-grid">
-        <section className="panel">
-          <div className="panel-header">
-            <h3>Class counts</h3>
-
-            <span>{classCounts.length} classes</span>
-          </div>
-
-          {classCounts.length === 0 ? (
-            <div className="tracks-empty">
-              <h4>No active detections</h4>
-
-              <p>Object classes appear here while the worker is running.</p>
-            </div>
+      <Card
+        title="Live stream"
+        subtitle={
+          selectedCamera ? `${selectedCamera.name} · MJPEG` : 'Awaiting camera'
+        }
+        actions={<Badge tone="info">MJPEG</Badge>}
+        flush
+      >
+        <div className="video-frame">
+          {!selectedCameraId ? (
+            <EmptyState
+              icon={<Video size={24} />}
+              title="Live Video Stream"
+              text="Select a camera to view its live stream."
+            />
+          ) : streamFailed ? (
+            <EmptyState
+              icon={<Video size={24} />}
+              title="Live Video Stream"
+              text="Start the worker to publish the MJPEG stream."
+              action={
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => setStreamFailed(false)}
+                >
+                  Retry stream
+                </button>
+              }
+            />
           ) : (
-            <div className="class-count-list">
+            <img
+              key={mjpegUrl}
+              className="video-stream"
+              src={mjpegUrl}
+              alt={`Live video stream for ${selectedCamera?.name ?? selectedCameraId}`}
+              onError={() => setStreamFailed(true)}
+            />
+          )}
+        </div>
+      </Card>
+
+      <div className="stats-grid">
+        <StatCard
+          label="Persons"
+          value={snapshot.counts.persons}
+          hint="Detected people"
+          icon={<Users size={19} />}
+        />
+
+        <StatCard
+          label="Vehicles"
+          value={snapshot.counts.vehicles}
+          hint="Detected vehicles"
+          icon={<Car size={19} />}
+          tone="cyan"
+        />
+
+        <StatCard
+          label="Active Tracks"
+          value={snapshot.counts.tracks}
+          hint="Currently tracked"
+          icon={<Activity size={19} />}
+          tone="violet"
+        />
+
+        <StatCard
+          label="Events"
+          value={snapshot.counts.events}
+          hint="Session events"
+          icon={<BellRing size={19} />}
+          tone="orange"
+        />
+      </div>
+
+      <div className="grid-2">
+        <Card
+          title="Class counts"
+          meta={`${classCounts.length} classes`}
+          flush
+        >
+          {classCounts.length === 0 ? (
+            <EmptyState
+              title="No active detections"
+              text="Object classes appear here while the worker is running."
+            />
+          ) : (
+            <div className="list">
               {classCounts.map(([className, count]) => (
                 <div
-                  className="class-count-row"
+                  className="list-row"
                   key={className}
                 >
-                  <strong>{className}</strong>
-
-                  <span>{count}</span>
+                  <div className="list-main">
+                    <span className="list-title">{className}</span>
+                  </div>
+                  <span className="list-value">{count}</span>
                 </div>
               ))}
             </div>
           )}
-        </section>
+        </Card>
 
-        <section className="panel">
-          <div className="panel-header">
-            <h3>Active alerts</h3>
-
+        <Card
+          title="Active alerts"
+          actions={
             <Link
               className="text-link"
               to="/alerts"
             >
               View all
             </Link>
-          </div>
-
-          {alertError && <p className="form-error">{alertError}</p>}
-
+          }
+          flush
+        >
           {cameraAlerts.length === 0 ? (
-            <div className="tracks-empty">
-              <h4>No active alerts</h4>
-
-              <p>Alerts for this camera are shown here in real time.</p>
-            </div>
+            <EmptyState
+              title="No active alerts"
+              text="Alerts for this camera are shown here in real time."
+            />
           ) : (
-            <div className="live-alert-list">
+            <div className="list">
               {cameraAlerts.map((alert) => (
                 <div
-                  className="live-alert-row"
+                  className="list-row"
                   key={alert.alert_id}
                 >
-                  <span className={`alert-dot ${alert.severity}`}></span>
-
-                  <div className="live-alert-body">
-                    <strong>{alert.title}</strong>
-
-                    <span>{alert.description}</span>
-
-                    <small>{formatTime(alert.triggered_at)}</small>
+                  <div className="list-main">
+                    <span className="list-title">{alert.title}</span>
+                    <span className="list-sub">{alert.description}</span>
+                    <span className="list-sub">
+                      {formatTime(alert.triggered_at)}
+                    </span>
                   </div>
+                  <span className={`alert-dot ${alert.severity}`} />
                 </div>
               ))}
             </div>
           )}
-        </section>
+        </Card>
       </div>
 
-      <section className="panel tracks-panel">
-        <div className="panel-header">
-          <h3>Active Tracks</h3>
-
-          <span>
-            {snapshot.tracks.length} tracks
-          </span>
-        </div>
-
+      <Card
+        title="Active Tracks"
+        meta={`${snapshot.tracks.length} tracks`}
+        flush
+      >
         {snapshot.tracks.length === 0 ? (
-          <div className="tracks-empty">
-            <h4>No active tracks</h4>
-
-            <p>Tracks appear here while the worker is running.</p>
-          </div>
+          <EmptyState
+            title="No active tracks"
+            text="Tracks appear here while the worker is running."
+          />
         ) : (
-          <div className="tracks-list">
+          <div className="list">
             {snapshot.tracks.map((track) => (
               <TrackRow
                 key={track.id}
@@ -499,25 +530,7 @@ function Live() {
             ))}
           </div>
         )}
-      </section>
-    </div>
-  );
-}
-
-type LiveStatProps = {
-  title: string;
-  value: number;
-};
-
-function LiveStat({
-  title,
-  value,
-}: LiveStatProps) {
-  return (
-    <div className="live-stat-card">
-      <span>{title}</span>
-
-      <strong>{value}</strong>
+      </Card>
     </div>
   );
 }
@@ -530,30 +543,26 @@ function TrackRow({
   track,
 }: TrackRowProps) {
   return (
-    <div className="track-row">
-      <div className="track-id">
-        <strong>#{track.id}</strong>
-      </div>
+    <div className="list-row">
+      <div className="list-main">
+        <span className="list-title">
+          #{track.id} · {track.className}
+        </span>
 
-      <div>
-        <strong>{track.className}</strong>
-
-        <span>
+        <span className="list-sub">
           Camera: {track.cameraId}
         </span>
       </div>
 
-      <div>
-        <strong>
+      <div className="list-meta">
+        <span className="list-value">
           {(track.confidence * 100).toFixed(1)}%
-        </strong>
+        </span>
 
-        <span>Confidence</span>
+        <span className="list-sub">Confidence</span>
       </div>
 
-      <span className="badge success">
-        {track.status}
-      </span>
+      <Badge tone="success">{track.status}</Badge>
     </div>
   );
 }

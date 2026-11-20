@@ -328,6 +328,44 @@ export async function fetchEvent(eventId: string): Promise<EventRecord> {
   return (await response.json()) as EventRecord;
 }
 
+export type TrajectoryHistoryRecord = {
+  event_id: string;
+  camera_id: string;
+  timestamp: string;
+  event_type: string;
+  zone_id: string | null;
+  track_id: number | null;
+  trajectory: TrajectoryPoint[];
+};
+
+export async function fetchTrajectoryHistory(
+  filters: EventFilters = {},
+): Promise<TrajectoryHistoryRecord[]> {
+  const params = new URLSearchParams();
+  if (filters.event_type) params.set('event_type', filters.event_type);
+  if (filters.camera_id) params.set('camera_id', filters.camera_id);
+  if (filters.zone_id) params.set('zone_id', filters.zone_id);
+  if (filters.track_id !== undefined) {
+    params.set('track_id', String(filters.track_id));
+  }
+  if (filters.since) params.set('since', filters.since);
+  if (filters.until) params.set('until', filters.until);
+  if (filters.limit !== undefined) params.set('limit', String(filters.limit));
+  if (filters.offset !== undefined) params.set('offset', String(filters.offset));
+
+  const query = params.toString();
+  const response = await authorizedFetch(
+    `/events/trajectories/history${query ? `?${query}` : ''}`,
+  );
+
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  const data = (await response.json()) as TrajectoryHistoryRecord[];
+  return Array.isArray(data) ? data : [];
+}
+
 export type AlertRecord = {
   alert_id: string;
   camera_id: string;

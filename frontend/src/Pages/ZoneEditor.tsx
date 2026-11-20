@@ -8,7 +8,6 @@ import {
   Activity,
   Camera,
   Check,
-  ChevronDown,
   CircleHelp,
   Eraser,
   ImagePlus,
@@ -21,6 +20,7 @@ import {
 } from 'lucide-react';
 
 import { useSearchParams } from 'react-router-dom';
+import { Card, Field, LoadingState, PageHeader } from '../components/ui';
 import {
   deleteResource,
   fetchLines,
@@ -36,9 +36,6 @@ import { useCameras } from '../state/CameraContext';
 import type { Drawing } from '../types';
 
 type Tool = 'select' | 'zone' | 'line';
-
-const demoImage =
-  'https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=1400&q=85';
 
 const fallbackImageSize = { width: 1920, height: 1080 };
 
@@ -145,7 +142,7 @@ export default function ZoneEditor() {
 
   const [label, setLabel] = useState('Monitoring zone');
   const [saved, setSaved] = useState(false);
-  const [reference, setReference] = useState(demoImage);
+  const [reference, setReference] = useState<string | null>(null);
   const [imageSize, setImageSize] = useState<ImageSize>(fallbackImageSize);
   const [notice, setNotice] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -174,6 +171,8 @@ export default function ZoneEditor() {
   }, [cameraId, setSearchParams]);
 
   useEffect(() => {
+    if (!reference) return;
+
     const image = new Image();
     image.onload = () => {
       if (image.naturalWidth > 0 && image.naturalHeight > 0) {
@@ -253,11 +252,11 @@ export default function ZoneEditor() {
           setReference(url);
         } catch {
           if (!cancelled) {
-            setReference(demoImage);
+            setReference(null);
           }
         }
       } else if (!cancelled) {
-        setReference(demoImage);
+        setReference(null);
       }
     }
 
@@ -469,57 +468,63 @@ export default function ZoneEditor() {
     setNotice('Preview updated. Saved zones still use the server image.');
   }
 
+  const hasReference = Boolean(reference);
+
   return (
     <div>
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">CAMERA CONFIGURATION</div>
-          <h1>Zone &amp; Line Editor</h1>
-          <p>
-            Draw monitoring areas and crossing lines over a
-            reference image.
-          </p>
-        </div>
-
-        <button
-          className="primary-button"
-          onClick={() => void saveDrawing()}
-          disabled={isSaving || !cameraId}
-        >
-          <Save size={17} />
-          {isSaving
-            ? 'Saving...'
-            : saved
-              ? 'Saved'
-              : 'Save to server'}
-        </button>
-      </div>
+      <PageHeader
+        eyebrow="CAMERA CONFIGURATION"
+        title="Zone & Line Editor"
+        subtitle="Draw monitoring areas and crossing lines over a reference image."
+        actions={
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => void saveDrawing()}
+            disabled={isSaving || !cameraId}
+          >
+            <Save size={17} />
+            {isSaving
+              ? 'Saving...'
+              : saved
+                ? 'Saved'
+                : 'Save to server'}
+          </button>
+        }
+      />
 
       <div className="editor-toolbar">
-        <div className="editor-camera-select">
-          <Camera size={17} />
+        <Field label="Camera" htmlFor="editor-camera">
+          <div className="editor-select">
+            <Camera size={17} />
 
-          <select
-            value={cameraId}
-            onChange={(event) => setCameraId(event.target.value)}
-          >
-            {cameras.length === 0 && (
-              <option value="">No cameras configured</option>
-            )}
+            <select
+              id="editor-camera"
+              className="select"
+              value={cameraId}
+              onChange={(event) => setCameraId(event.target.value)}
+            >
+              {cameras.length === 0 && (
+                <option value="">No cameras configured</option>
+              )}
 
-            {cameras.map((item) => (
-              <option value={item.camera_id} key={item.camera_id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
+              {cameras.map((item) => (
+                <option value={item.camera_id} key={item.camera_id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </Field>
 
-          <ChevronDown size={15} />
-        </div>
-
-        <div className="tool-switch">
+        <div
+          className="tool-switch"
+          role="group"
+          aria-label="Drawing tool"
+        >
           <button
-            className={tool === 'select' ? 'active' : ''}
+            type="button"
+            className={`tool-button${tool === 'select' ? ' active' : ''}`}
             onClick={() => setTool('select')}
           >
             <MousePointer2 size={16} />
@@ -527,7 +532,8 @@ export default function ZoneEditor() {
           </button>
 
           <button
-            className={tool === 'zone' ? 'active' : ''}
+            type="button"
+            className={`tool-button${tool === 'zone' ? ' active' : ''}`}
             onClick={() => setTool('zone')}
           >
             <Square size={16} />
@@ -535,7 +541,8 @@ export default function ZoneEditor() {
           </button>
 
           <button
-            className={tool === 'line' ? 'active' : ''}
+            type="button"
+            className={`tool-button${tool === 'line' ? ' active' : ''}`}
             onClick={() => setTool('line')}
           >
             <Spline size={16} />
@@ -544,37 +551,43 @@ export default function ZoneEditor() {
         </div>
 
         <button
-          className="tool-icon-button"
+          type="button"
+          className="button icon-only"
           onClick={() =>
             setDraft((points) => points.slice(0, -1))
           }
           title="Undo last point"
+          aria-label="Undo last point"
         >
           <RotateCcw size={16} />
         </button>
 
         <button
-          className="tool-icon-button"
+          type="button"
+          className="button icon-only"
           onClick={() => void clearAll()}
           title="Clear canvas"
+          aria-label="Clear canvas"
         >
           <Eraser size={16} />
         </button>
       </div>
 
       <div className="editor-layout">
-        <section className="canvas-panel">
-          <div className="canvas-panel-head">
-            <div>
-              <span className="live-indicator" />
-              REFERENCE CANVAS / {camera?.name || 'No camera'}
-            </div>
-
-            <label className="upload-image-button">
+        <Card
+          className="canvas-panel"
+          title="Reference canvas"
+          subtitle={camera?.name || 'No camera'}
+          actions={
+            <label
+              htmlFor="reference-image"
+              className="upload-button"
+            >
               <ImagePlus size={15} />
               Upload image
 
               <input
+                id="reference-image"
                 type="file"
                 accept="image/*"
                 hidden
@@ -583,13 +596,16 @@ export default function ZoneEditor() {
                 }
               />
             </label>
-          </div>
-
+          }
+          flush
+        >
           <div
             className="drawing-canvas"
             onClick={canvasClick}
             style={{
-              backgroundImage: `url("${reference}")`,
+              backgroundImage: reference
+                ? `url("${reference}")`
+                : undefined,
             }}
           >
             <div className="canvas-grid" />
@@ -651,18 +667,31 @@ export default function ZoneEditor() {
               )}
             </svg>
 
-            {!isLoading &&
-              drawings.length === 0 &&
-              draft.length === 0 && (
-                <div className="canvas-empty-hint">
+            {isLoading ? (
+              <div className="canvas-empty-hint">
+                <LoadingState label="Loading saved shapes..." />
+              </div>
+            ) : drawings.length === 0 && draft.length === 0 ? (
+              <div className="canvas-empty-hint">
+                {hasReference ? (
                   <MousePointer2 size={23} />
-                  <b>Start defining your monitoring area</b>
-                  <span>
-                    Select Zone or Line, then click on the image
-                    to add points.
-                  </span>
-                </div>
-              )}
+                ) : (
+                  <ImagePlus size={23} />
+                )}
+
+                <b>
+                  {hasReference
+                    ? 'Start defining your monitoring area'
+                    : 'Add a reference image'}
+                </b>
+
+                <span>
+                  {hasReference
+                    ? 'Select Zone or Line, then click on the image to add points.'
+                    : 'Upload an image or configure one for this camera, then click to add points.'}
+                </span>
+              </div>
+            ) : null}
 
             <div className="canvas-coordinates">
               {tool.toUpperCase()} DRAW MODE · {drawings.length}{' '}
@@ -687,23 +716,18 @@ export default function ZoneEditor() {
               {notice}
             </div>
           )}
-        </section>
+        </Card>
 
-        <aside className="editor-settings">
-          <div className="settings-title">
-            <div>
-              <h3>Drawing properties</h3>
-              <p>Configure the selected tool</p>
-            </div>
-
-            <Activity size={19} />
-          </div>
-
-          <label className="settings-label">Shape type</label>
-
+        <Card
+          className="drawing-properties"
+          title="Drawing properties"
+          subtitle="Configure the selected tool"
+          actions={<Activity size={19} />}
+        >
           <div className="shape-choice">
             <button
-              className={tool === 'zone' ? 'selected' : ''}
+              type="button"
+              className={`shape-button${tool === 'zone' ? ' selected' : ''}`}
               onClick={() => setTool('zone')}
             >
               <Square size={16} />
@@ -711,7 +735,8 @@ export default function ZoneEditor() {
             </button>
 
             <button
-              className={tool === 'line' ? 'selected' : ''}
+              type="button"
+              className={`shape-button${tool === 'line' ? ' selected' : ''}`}
               onClick={() => setTool('line')}
             >
               <Spline size={16} />
@@ -719,17 +744,15 @@ export default function ZoneEditor() {
             </button>
           </div>
 
-          <label className="settings-label" htmlFor="shape-label">
-            Label
-          </label>
-
-          <input
-            className="settings-input"
-            id="shape-label"
-            value={label}
-            onChange={(event) => setLabel(event.target.value)}
-            placeholder="e.g. Entrance zone"
-          />
+          <Field label="Label" htmlFor="shape-label">
+            <input
+              className="input"
+              id="shape-label"
+              value={label}
+              onChange={(event) => setLabel(event.target.value)}
+              placeholder="e.g. Entrance zone"
+            />
+          </Field>
 
           <div className="points-row">
             <span>Current points</span>
@@ -737,6 +760,7 @@ export default function ZoneEditor() {
           </div>
 
           <button
+            type="button"
             className="finish-button"
             onClick={finishDrawing}
           >
@@ -753,6 +777,8 @@ export default function ZoneEditor() {
             </div>
 
             <button
+              type="button"
+              className="button icon-only"
               onClick={() => void clearAll()}
               aria-label="Delete all shapes"
             >
@@ -771,6 +797,8 @@ export default function ZoneEditor() {
                 </div>
 
                 <button
+                  type="button"
+                  className="button icon-only"
                   onClick={() => void removeDrawing(drawing)}
                   aria-label={`Delete ${drawing.label}`}
                 >
@@ -795,7 +823,7 @@ export default function ZoneEditor() {
               Use additional points to make polygon zones.
             </p>
           </div>
-        </aside>
+        </Card>
       </div>
     </div>
   );

@@ -6,6 +6,15 @@ import {
   Clock3,
   RefreshCw,
 } from 'lucide-react';
+
+import {
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Field,
+  PageHeader,
+  StatCard,
+} from '../components/ui';
 import {
   Bar,
   BarChart,
@@ -171,32 +180,31 @@ export default function Analytics() {
 
   return (
     <div>
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">ANALYTICS</div>
-          <h1>Analytics</h1>
-          <p>Event counts by time, class, and zone.</p>
-        </div>
+      <PageHeader
+        eyebrow="ANALYTICS"
+        title="Analytics"
+        subtitle="Event counts by time, class, and zone."
+        actions={
+          <button
+            type="button"
+            className="button secondary"
+            disabled={loading}
+            onClick={() => void load()}
+          >
+            <RefreshCw size={15} />
+            {loading ? 'Refreshing...' : 'Refresh'}
+          </button>
+        }
+      />
 
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={loading}
-          onClick={() => void load()}
-        >
-          <RefreshCw size={15} />
-          {loading ? 'Refreshing...' : 'Refresh'}
-        </button>
-      </div>
+      {error && <ErrorBanner message={error} />}
 
-      {error && <p className="form-error">{error}</p>}
-
-      <section className="detail-panel filter-panel">
+      <Card className="filter-panel" flush>
         <div className="filter-grid">
-          <div className="filter-field">
-            <label htmlFor="analytics-camera">Camera</label>
+          <Field label="Camera" htmlFor="analytics-camera">
             <select
               id="analytics-camera"
+              className="select"
               value={filters.camera_id}
               onChange={(event) =>
                 handleFilterChange('camera_id', event.target.value)
@@ -209,12 +217,12 @@ export default function Analytics() {
                 </option>
               ))}
             </select>
-          </div>
+          </Field>
 
-          <div className="filter-field">
-            <label htmlFor="analytics-bucket">Bucket</label>
+          <Field label="Bucket" htmlFor="analytics-bucket">
             <select
               id="analytics-bucket"
+              className="select"
               value={filters.bucket}
               onChange={(event) =>
                 handleFilterChange('bucket', event.target.value)
@@ -224,106 +232,91 @@ export default function Analytics() {
               <option value="hour">Hour</option>
               <option value="day">Day</option>
             </select>
-          </div>
+          </Field>
 
-          <div className="filter-field">
-            <label htmlFor="analytics-since">From</label>
+          <Field label="From" htmlFor="analytics-since">
             <input
               id="analytics-since"
+              className="input"
               type="datetime-local"
               value={filters.since}
               onChange={(event) =>
                 handleFilterChange('since', event.target.value)
               }
             />
-          </div>
+          </Field>
 
-          <div className="filter-field">
-            <label htmlFor="analytics-until">To</label>
+          <Field label="To" htmlFor="analytics-until">
             <input
               id="analytics-until"
+              className="input"
               type="datetime-local"
               value={filters.until}
               onChange={(event) =>
                 handleFilterChange('until', event.target.value)
               }
             />
-          </div>
+          </Field>
 
           <div className="filter-actions">
             <button
               type="button"
-              className="primary-button"
+              className="button primary"
               onClick={() => setApplied(filters)}
             >
               Apply
             </button>
             <button
               type="button"
-              className="secondary-button"
+              className="button secondary"
               onClick={handleReset}
             >
               Reset
             </button>
           </div>
         </div>
-      </section>
+      </Card>
 
       <div className="stats-grid analytics-summary">
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>Total events</span>
-            <div className="stat-icon purple">
-              <Activity size={19} />
-            </div>
-          </div>
-          <strong>{total}</strong>
-          <small>Events in the selected range</small>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>Time buckets</span>
-            <div className="stat-icon blue">
-              <Clock3 size={19} />
-            </div>
-          </div>
-          <strong>{buckets.length}</strong>
-          <small>{applied.bucket} intervals with events</small>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>Classes</span>
-            <div className="stat-icon green">
-              <BarChart3 size={19} />
-            </div>
-          </div>
-          <strong>{classes.length}</strong>
-          <small>Distinct detected classes</small>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>Zones</span>
-            <div className="stat-icon orange">
-              <BarChart3 size={19} />
-            </div>
-          </div>
-          <strong>{zones.length}</strong>
-          <small>Zones with recorded events</small>
-        </div>
+        <StatCard
+          label="Total events"
+          value={total}
+          hint="Events in the selected range"
+          icon={<Activity size={19} />}
+          tone="violet"
+        />
+        <StatCard
+          label="Time buckets"
+          value={buckets.length}
+          hint={`${applied.bucket} intervals with events`}
+          icon={<Clock3 size={19} />}
+          tone="cyan"
+        />
+        <StatCard
+          label="Classes"
+          value={classes.length}
+          hint="Distinct detected classes"
+          icon={<BarChart3 size={19} />}
+          tone="green"
+        />
+        <StatCard
+          label="Zones"
+          value={zones.length}
+          hint="Zones with recorded events"
+          icon={<BarChart3 size={19} />}
+          tone="orange"
+        />
       </div>
 
       <div className="analytics-charts">
-        <section className="detail-panel chart-card">
-          <div className="detail-panel-head">
-            <h3>Counts over time</h3>
-            <span>{applied.bucket}ly buckets</span>
-          </div>
-
+        <Card
+          className="chart-card"
+          title="Counts over time"
+          meta={`${applied.bucket}ly buckets`}
+          flush
+        >
           {timeData.length === 0 ? (
-            <div className="tracks-empty">No events in the selected range.</div>
+            <EmptyState title="No events in the selected range." />
           ) : (
             <div className="chart-body">
               <ResponsiveContainer width="100%" height={260}>
@@ -342,16 +335,16 @@ export default function Analytics() {
               </ResponsiveContainer>
             </div>
           )}
-        </section>
+        </Card>
 
-        <section className="detail-panel chart-card">
-          <div className="detail-panel-head">
-            <h3>Counts per class</h3>
-            <span>{classes.length} classes</span>
-          </div>
-
+        <Card
+          className="chart-card"
+          title="Counts per class"
+          meta={`${classes.length} classes`}
+          flush
+        >
           {classData.length === 0 ? (
-            <div className="tracks-empty">No classified events recorded.</div>
+            <EmptyState title="No classified events recorded." />
           ) : (
             <div className="chart-body">
               <ResponsiveContainer width="100%" height={260}>
@@ -365,16 +358,16 @@ export default function Analytics() {
               </ResponsiveContainer>
             </div>
           )}
-        </section>
+        </Card>
 
-        <section className="detail-panel chart-card">
-          <div className="detail-panel-head">
-            <h3>Counts per zone</h3>
-            <span>{zones.length} zones</span>
-          </div>
-
+        <Card
+          className="chart-card"
+          title="Counts per zone"
+          meta={`${zones.length} zones`}
+          flush
+        >
           {zoneData.length === 0 ? (
-            <div className="tracks-empty">No zone events recorded.</div>
+            <EmptyState title="No zone events recorded." />
           ) : (
             <div className="chart-body">
               <ResponsiveContainer width="100%" height={260}>
@@ -388,7 +381,7 @@ export default function Analytics() {
               </ResponsiveContainer>
             </div>
           )}
-        </section>
+        </Card>
       </div>
     </div>
   );

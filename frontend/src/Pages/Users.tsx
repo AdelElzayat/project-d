@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
-import { Edit2, Plus, ShieldCheck, Trash2, Users as UsersIcon, X } from 'lucide-react';
+import { Edit2, Plus, ShieldCheck, Trash2, Users as UsersIcon } from 'lucide-react';
 
+import {
+  Badge,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Field,
+  LoadingState,
+  Modal,
+  PageHeader,
+  StatCard,
+} from '../components/ui';
 import {
   createUser,
   deleteUser,
@@ -156,211 +167,249 @@ export default function Users() {
     new Set(['admin', 'viewer', editing?.role ?? '']),
   ).filter(Boolean);
 
+  const adminCount = users.filter((user) => user.role === 'admin').length;
+
   return (
     <div>
-      <div className="page-heading">
+      <PageHeader
+        eyebrow="ADMINISTRATION"
+        title="User management"
+        subtitle="Create users and control admin or viewer access."
+        actions={
+          <button type="button" className="button primary" onClick={openAdd}>
+            <Plus size={17} />
+            Add user
+          </button>
+        }
+      />
+
+      <div className="stats-grid">
+        <StatCard
+          label="Total users"
+          value={users.length}
+          hint="Accounts in this workspace"
+          icon={<UsersIcon size={19} />}
+        />
+        <StatCard
+          label="Administrators"
+          value={adminCount}
+          hint="Full access"
+          icon={<ShieldCheck size={19} />}
+          tone="green"
+        />
+        <StatCard
+          label="Viewers"
+          value={users.length - adminCount}
+          hint="Read-only access"
+          icon={<UsersIcon size={19} />}
+          tone="violet"
+        />
+      </div>
+
+      <div className="section-heading">
         <div>
-          <div className="eyebrow">ADMINISTRATION</div>
-          <h1>User management</h1>
-          <p>Create users and control admin or viewer access.</p>
+          <h2 className="section-title">Accounts</h2>
+          <p className="section-subtitle">
+            Manage who can access the monitoring workspace
+          </p>
         </div>
-
-        <button type="button" className="primary-button" onClick={openAdd}>
-          <Plus size={17} />
-          Add user
-        </button>
       </div>
 
-      {error && <p className="form-error">{error}</p>}
+      {error && <ErrorBanner message={error} />}
 
-      <div className="camera-table-wrap">
-        <table className="camera-table">
-          <thead>
-            <tr>
-              <th>USER</th>
-              <th>EMAIL</th>
-              <th>ROLE</th>
-              <th>CREATED</th>
-              <th>ACTIONS</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {loading && (
+      <Card
+        title="Users"
+        subtitle="Workspace members and their roles"
+        meta={`${users.length} total`}
+        flush
+      >
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
               <tr>
-                <td colSpan={5}>
-                  <div className="table-empty">Loading users...</div>
-                </td>
+                <th>User</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Created</th>
+                <th>Actions</th>
               </tr>
-            )}
+            </thead>
 
-            {users.map((user) => (
-              <tr key={user.user_id}>
-                <td>
-                  <div className="table-camera">
-                    <div className="table-camera-icon">
-                      <UsersIcon size={17} />
+            <tbody>
+              {loading && (
+                <tr>
+                  <td colSpan={5}>
+                    <LoadingState label="Loading users..." />
+                  </td>
+                </tr>
+              )}
+
+              {users.map((user) => (
+                <tr key={user.user_id}>
+                  <td>
+                    <div className="cell-primary">
+                      <div className="cell-avatar">
+                        <UsersIcon size={16} />
+                      </div>
+                      <div>
+                        <strong>{user.username}</strong>
+                        <small className="mono">{user.user_id}</small>
+                      </div>
                     </div>
-                    <div>
-                      <b>{user.username}</b>
-                      <small>{user.user_id}</small>
+                  </td>
+
+                  <td>{user.email}</td>
+
+                  <td>
+                    <Badge tone={user.role === 'admin' ? 'success' : 'neutral'}>
+                      {user.role}
+                    </Badge>
+                  </td>
+
+                  <td>{formatDate(user.created_at)}</td>
+
+                  <td>
+                    <div className="table-actions">
+                      <button
+                        type="button"
+                        className="icon-action"
+                        onClick={() => openEdit(user)}
+                        aria-label={`Edit ${user.username}`}
+                      >
+                        <Edit2 size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-action danger"
+                        onClick={() => void handleDelete(user)}
+                        aria-label={`Delete ${user.username}`}
+                      >
+                        <Trash2 size={16} />
+                      </button>
                     </div>
-                  </div>
-                </td>
+                  </td>
+                </tr>
+              ))}
 
-                <td>{user.email}</td>
-
-                <td>
-                  <span
-                    className={`badge ${user.role === 'admin' ? 'success' : ''}`}
-                  >
-                    {user.role}
-                  </span>
-                </td>
-
-                <td>{formatDate(user.created_at)}</td>
-
-                <td>
-                  <div className="table-actions">
-                    <button
-                      onClick={() => openEdit(user)}
-                      aria-label={`Edit ${user.username}`}
-                    >
-                      <Edit2 size={16} />
-                    </button>
-                    <button
-                      className="danger-action"
-                      onClick={() => void handleDelete(user)}
-                      aria-label={`Delete ${user.username}`}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-
-            {!loading && users.length === 0 && (
-              <tr>
-                <td colSpan={5}>
-                  <div className="table-empty">
-                    <ShieldCheck size={25} />
-                    <b>No users found</b>
-                    <span>Add a user to give them workspace access.</span>
-                  </div>
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+              {!loading && users.length === 0 && (
+                <tr>
+                  <td colSpan={5}>
+                    <EmptyState
+                      icon={<ShieldCheck size={25} />}
+                      title="No users found"
+                      text="Add a user to give them workspace access."
+                    />
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
       {showForm && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setShowForm(false);
-            }
-          }}
-        >
-          <div className="modal-card">
-            <div className="modal-heading">
-              <div>
-                <div className="eyebrow">
-                  {editing ? 'UPDATE USER' : 'NEW USER'}
-                </div>
-                <h2>{editing ? 'Edit user' : 'Add a user'}</h2>
-                <p>Choose the role this user should have.</p>
-              </div>
-
+        <Modal
+          eyebrow={editing ? 'UPDATE USER' : 'NEW USER'}
+          title={editing ? 'Edit user' : 'Add a user'}
+          subtitle="Choose the role this user should have."
+          onClose={() => setShowForm(false)}
+          footer={
+            <>
               <button
                 type="button"
-                className="modal-close"
+                className="button secondary"
                 onClick={() => setShowForm(false)}
-                aria-label="Close form"
               >
-                <X size={19} />
+                Cancel
               </button>
-            </div>
+              <button
+                type="submit"
+                form="user-form"
+                className="button primary"
+                disabled={saving}
+              >
+                {saving ? 'Saving...' : 'Save user'}
+              </button>
+            </>
+          }
+        >
+          <form
+            id="user-form"
+            onSubmit={submit}
+            style={{ display: 'grid', gap: 14 }}
+          >
+            <Field label="Username *" htmlFor="user-username">
+              <input
+                id="user-username"
+                className="input"
+                value={form.username}
+                onChange={(event) =>
+                  setForm({ ...form, username: event.target.value })
+                }
+                placeholder="e.g. operator1"
+                required
+              />
+            </Field>
 
-            <form onSubmit={submit} className="camera-form">
-              <label>
-                Username *
-                <input
-                  value={form.username}
-                  onChange={(event) =>
-                    setForm({ ...form, username: event.target.value })
-                  }
-                  placeholder="e.g. operator1"
-                  required
-                />
-              </label>
+            <Field label="Email *" htmlFor="user-email">
+              <input
+                id="user-email"
+                className="input"
+                type="email"
+                value={form.email}
+                onChange={(event) =>
+                  setForm({ ...form, email: event.target.value })
+                }
+                placeholder="user@example.com"
+                required
+              />
+            </Field>
 
-              <label>
-                Email *
-                <input
-                  type="email"
-                  value={form.email}
-                  onChange={(event) =>
-                    setForm({ ...form, email: event.target.value })
-                  }
-                  placeholder="user@example.com"
-                  required
-                />
-              </label>
+            <Field
+              label={editing ? 'New password' : 'Password *'}
+              htmlFor="user-password"
+              hint={
+                editing
+                  ? 'Leave blank to keep the current password'
+                  : 'At least 8 characters'
+              }
+            >
+              <input
+                id="user-password"
+                className="input"
+                type="password"
+                value={form.password}
+                onChange={(event) =>
+                  setForm({ ...form, password: event.target.value })
+                }
+                placeholder={
+                  editing ? 'Leave blank to keep current' : 'At least 8 characters'
+                }
+                required={!editing}
+                minLength={8}
+              />
+            </Field>
 
-              <label>
-                {editing ? 'New password' : 'Password *'}
-                <input
-                  type="password"
-                  value={form.password}
-                  onChange={(event) =>
-                    setForm({ ...form, password: event.target.value })
-                  }
-                  placeholder={editing ? 'Leave blank to keep current' : 'At least 8 characters'}
-                  required={!editing}
-                  minLength={8}
-                />
-              </label>
+            <Field label="Role" htmlFor="user-role">
+              <select
+                id="user-role"
+                className="select"
+                value={form.role}
+                onChange={(event) =>
+                  setForm({ ...form, role: event.target.value })
+                }
+              >
+                {roleOptions.map((role) => (
+                  <option key={role} value={role}>
+                    {role}
+                  </option>
+                ))}
+              </select>
+            </Field>
 
-              <label>
-                Role
-                <select
-                  value={form.role}
-                  onChange={(event) =>
-                    setForm({ ...form, role: event.target.value })
-                  }
-                >
-                  {roleOptions.map((role) => (
-                    <option key={role} value={role}>
-                      {role}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {formError && <p className="form-error">{formError}</p>}
-
-              <div className="modal-actions">
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => setShowForm(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="primary-button"
-                  disabled={saving}
-                >
-                  {saving ? 'Saving...' : 'Save user'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            {formError && <ErrorBanner message={formError} />}
+          </form>
+        </Modal>
       )}
     </div>
   );

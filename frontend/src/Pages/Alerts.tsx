@@ -3,6 +3,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { Check, CircleAlert } from 'lucide-react';
 
 import {
+  Badge,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Field,
+  LoadingState,
+  PageHeader,
+  Tabs,
+} from '../components/ui';
+import {
   acknowledgeAlert,
   fetchAlerts,
   fetchZones,
@@ -235,42 +245,28 @@ export default function Alerts() {
 
   return (
     <div>
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">MONITORING</div>
-          <h1>Alerts</h1>
-          <p>Review active alerts and acknowledged history.</p>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="MONITORING"
+        title="Alerts"
+        subtitle="Review active alerts and acknowledged history."
+      />
 
-      <div className="alert-tabs" role="tablist" aria-label="Alert views">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'active'}
-          className={tab === 'active' ? 'alert-tab active' : 'alert-tab'}
-          onClick={() => setTab('active')}
-        >
-          Active <span>{records.active.length}</span>
-        </button>
+      <Tabs<Tab>
+        tabs={[
+          { id: 'active', label: 'Active', count: records.active.length },
+          { id: 'history', label: 'History', count: records.history.length },
+        ]}
+        active={tab}
+        onChange={setTab}
+        label="Alert views"
+      />
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'history'}
-          className={tab === 'history' ? 'alert-tab active' : 'alert-tab'}
-          onClick={() => setTab('history')}
-        >
-          History <span>{records.history.length}</span>
-        </button>
-      </div>
-
-      <section className="detail-panel filter-panel">
+      <Card className="filter-panel" flush>
         <div className="filter-grid">
-          <div className="filter-field">
-            <label htmlFor="alerts-camera">Camera</label>
+          <Field label="Camera" htmlFor="alerts-camera">
             <select
               id="alerts-camera"
+              className="select"
               value={filters.camera_id}
               onChange={(event) =>
                 handleFilterChange('camera_id', event.target.value)
@@ -283,12 +279,12 @@ export default function Alerts() {
                 </option>
               ))}
             </select>
-          </div>
+          </Field>
 
-          <div className="filter-field">
-            <label htmlFor="alerts-zone">Zone</label>
+          <Field label="Zone" htmlFor="alerts-zone">
             <select
               id="alerts-zone"
+              className="select"
               value={filters.zone_id}
               onChange={(event) =>
                 handleFilterChange('zone_id', event.target.value)
@@ -301,12 +297,12 @@ export default function Alerts() {
                 </option>
               ))}
             </select>
-          </div>
+          </Field>
 
-          <div className="filter-field">
-            <label htmlFor="alerts-rule">Rule</label>
+          <Field label="Rule" htmlFor="alerts-rule">
             <select
               id="alerts-rule"
+              className="select"
               value={filters.rule_type}
               onChange={(event) =>
                 handleFilterChange('rule_type', event.target.value)
@@ -319,12 +315,12 @@ export default function Alerts() {
                 </option>
               ))}
             </select>
-          </div>
+          </Field>
 
-          <div className="filter-field">
-            <label htmlFor="alerts-severity">Severity</label>
+          <Field label="Severity" htmlFor="alerts-severity">
             <select
               id="alerts-severity"
+              className="select"
               value={filters.severity}
               onChange={(event) =>
                 handleFilterChange('severity', event.target.value)
@@ -335,43 +331,43 @@ export default function Alerts() {
               <option value="warning">Warning</option>
               <option value="critical">Critical</option>
             </select>
-          </div>
+          </Field>
 
-          <div className="filter-field">
-            <label htmlFor="alerts-since">From</label>
+          <Field label="From" htmlFor="alerts-since">
             <input
               id="alerts-since"
+              className="input"
               type="datetime-local"
               value={filters.since}
               onChange={(event) =>
                 handleFilterChange('since', event.target.value)
               }
             />
-          </div>
+          </Field>
 
-          <div className="filter-field">
-            <label htmlFor="alerts-until">To</label>
+          <Field label="To" htmlFor="alerts-until">
             <input
               id="alerts-until"
+              className="input"
               type="datetime-local"
               value={filters.until}
               onChange={(event) =>
                 handleFilterChange('until', event.target.value)
               }
             />
-          </div>
+          </Field>
 
           <div className="filter-actions">
             <button
               type="button"
-              className="primary-button"
+              className="button primary"
               onClick={() => setApplied(filters)}
             >
               Apply
             </button>
             <button
               type="button"
-              className="secondary-button"
+              className="button secondary"
               onClick={() => {
                 setFilters(emptyFilters);
                 setApplied(emptyFilters);
@@ -381,19 +377,20 @@ export default function Alerts() {
             </button>
           </div>
         </div>
-      </section>
+      </Card>
 
-      {error && <p className="form-error">{error}</p>}
+      {error && <ErrorBanner message={error} />}
 
       <div className="alert-list">
         {loading && visible.length === 0 && (
-          <div className="table-empty">Loading alerts...</div>
+          <LoadingState label="Loading alerts..." />
         )}
 
         {!loading && visible.length === 0 && (
-          <div className="table-empty">
-            No {tab === 'active' ? 'active alerts' : 'alert history'} found.
-          </div>
+          <EmptyState
+            title={`No ${tab === 'active' ? 'active alerts' : 'alert history'} found.`}
+            icon={<CircleAlert size={20} />}
+          />
         )}
 
         {visible.map((alert) => (
@@ -405,32 +402,34 @@ export default function Alerts() {
               <CircleAlert size={18} />
             </div>
 
-            <div className="alert-card-content">
-              <h3>{alert.title}</h3>
-              <p>{alert.description}</p>
+            <div className="alert-content">
+              <div className="alert-title">{alert.title}</div>
+              <div className="alert-desc">{alert.description}</div>
 
-              <small>
-                {cameraLabel(alert.camera_id)} · {alert.zone_id ?? 'No zone'}{' '}
-                · {formatTime(alert.triggered_at)}
-              </small>
+              <div className="alert-meta">
+                {cameraLabel(alert.camera_id)} · {alert.zone_id ?? 'No zone'} ·{' '}
+                {formatTime(alert.triggered_at)}
+              </div>
 
               {tab === 'history' && (
-                <span className="badge success">{alert.status}</span>
+                <Badge tone="success">{alert.status}</Badge>
               )}
             </div>
 
             {tab === 'active' && (
-              <button
-                type="button"
-                className="secondary-button alert-ack-button"
-                disabled={acknowledging === alert.alert_id}
-                onClick={() => void handleAcknowledge(alert)}
-              >
-                <Check size={15} />
-                {acknowledging === alert.alert_id
-                  ? 'Acknowledging...'
-                  : 'Acknowledge'}
-              </button>
+              <div className="alert-actions">
+                <button
+                  type="button"
+                  className="button secondary alert-ack-button"
+                  disabled={acknowledging === alert.alert_id}
+                  onClick={() => void handleAcknowledge(alert)}
+                >
+                  <Check size={15} />
+                  {acknowledging === alert.alert_id
+                    ? 'Acknowledging...'
+                    : 'Acknowledge'}
+                </button>
+              </div>
             )}
           </div>
         ))}
