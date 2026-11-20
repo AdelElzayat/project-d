@@ -139,9 +139,8 @@ def test_stream_returns_404_when_worker_has_no_stream(client, monkeypatch):
     assert response.status_code == 404
 
 
-def test_websocket_rejects_connection_without_token():
-    client = TestClient(app)
-    with pytest.raises(WebSocketDisconnect) as exc, client.websocket_connect("/ws"):
+def test_websocket_rejects_connection_without_token(unauthenticated_client):
+    with pytest.raises(WebSocketDisconnect) as exc, unauthenticated_client.websocket_connect("/ws"):
         pass
     assert exc.value.code == 4401
 
@@ -191,9 +190,8 @@ def test_websocket_accepts_valid_access_token():
     assert accepted
 
 
-def test_websocket_rejects_invalid_token():
-    client = TestClient(app)
-    with pytest.raises(WebSocketDisconnect) as exc, client.websocket_connect("/ws?token=not-a-token"):
+def test_websocket_rejects_invalid_token(unauthenticated_client):
+    with pytest.raises(WebSocketDisconnect) as exc, unauthenticated_client.websocket_connect("/ws?token=not-a-token"):
         pass
     assert exc.value.code == 4401
 
@@ -225,9 +223,8 @@ def test_websocket_rejects_unknown_user():
     assert exc.value.code == 4401
 
 
-def test_websocket_rejects_refresh_token():
-    client = TestClient(app)
+def test_websocket_rejects_refresh_token(unauthenticated_client):
     token = _create_refresh_token("user-1", "admin")
-    with pytest.raises(WebSocketDisconnect) as exc, client.websocket_connect(f"/ws?token={token}"):
+    with pytest.raises(WebSocketDisconnect) as exc, unauthenticated_client.websocket_connect(f"/ws?token={token}"):
         pass
     assert exc.value.code == 4401

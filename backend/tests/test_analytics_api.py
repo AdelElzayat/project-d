@@ -142,6 +142,6 @@ def test_analytics_alerts_per_day(client):
     assert response.json() == [{"day": "2026-11-20", "count": 2}]
 
 
-def test_analytics_requires_auth():
-    response = TestClient(app).get("/analytics/counts-over-time")
+def test_analytics_requires_auth(unauthenticated_client):
+    response = unauthenticated_client.get("/analytics/counts-over-time")
     assert response.status_code == 401

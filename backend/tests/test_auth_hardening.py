@@ -41,14 +41,14 @@ def client():
         engine.dispose()
 
 
-def test_aggregates_require_authentication():
+def test_aggregates_require_authentication(unauthenticated_client):
     payload = {
         "camera_id": "cam-01",
         "metric_name": "person_count",
         "bucket_start": "2026-11-20T10:00:00Z",
         "value": 1,
     }
-    client = TestClient(app)
+    client = unauthenticated_client
     assert client.post("/aggregates", json=payload).status_code == 401
     assert (
         client.post(
