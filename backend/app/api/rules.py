@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 
-from app.api.auth import SessionDep
+from app.api.auth import Admin, AdminOrViewer, SessionDep
 from app.db.models.rule_config import RuleConfig
 from contracts.zone_events import ALERT_RULE_TYPES, AlertSeverity, RuleType
 
@@ -97,7 +97,7 @@ def _rule_out(config: RuleConfig) -> dict[str, Any]:
 
 
 @router.get("")
-def list_rules(db: SessionDep, camera_id: str | None = None):
+def list_rules(db: SessionDep, current_user: AdminOrViewer, camera_id: str | None = None):
     query = select(RuleConfig)
     if camera_id:
         query = query.where(RuleConfig.camera_id == camera_id)
@@ -106,7 +106,7 @@ def list_rules(db: SessionDep, camera_id: str | None = None):
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def create_rule(rule_data: RuleConfigCreate, db: SessionDep):
+def create_rule(rule_data: RuleConfigCreate, db: SessionDep, current_user: Admin):
     config = RuleConfig(**_rule_data(rule_data.model_dump(mode="json")))
     db.add(config)
     db.commit()
@@ -115,7 +115,7 @@ def create_rule(rule_data: RuleConfigCreate, db: SessionDep):
 
 
 @router.get("/{config_id}")
-def get_rule(config_id: str, db: SessionDep):
+def get_rule(config_id: str, db: SessionDep, current_user: AdminOrViewer):
     config = db.get(RuleConfig, config_id)
     if config is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule config not found")
@@ -123,7 +123,7 @@ def get_rule(config_id: str, db: SessionDep):
 
 
 @router.patch("/{config_id}")
-def update_rule(config_id: str, rule_data: RuleConfigUpdate, db: SessionDep):
+def update_rule(config_id: str, rule_data: RuleConfigUpdate, db: SessionDep, current_user: Admin):
     config = db.get(RuleConfig, config_id)
     if config is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule config not found")
@@ -136,7 +136,7 @@ def update_rule(config_id: str, rule_data: RuleConfigUpdate, db: SessionDep):
 
 
 @router.delete("/{config_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_rule(config_id: str, db: SessionDep):
+def delete_rule(config_id: str, db: SessionDep, current_user: Admin):
     config = db.get(RuleConfig, config_id)
     if config is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule config not found")

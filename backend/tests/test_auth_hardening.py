@@ -59,7 +59,8 @@ def test_aggregates_require_authentication(unauthenticated_client):
 
 
 def test_aggregates_accept_authenticated_worker(client):
-    http_client, _ = client
+    http_client, user = client
+    user.role = "admin"
     response = http_client.post(
         "/aggregates",
         json={
@@ -72,13 +73,27 @@ def test_aggregates_accept_authenticated_worker(client):
     )
     assert response.status_code == 201
 
+    user.role = "viewer"
+    response = http_client.post(
+        "/aggregates",
+        json={
+            "camera_id": "cam-01",
+            "metric_name": "person_count",
+            "bucket_start": "2026-11-20T10:00:00Z",
+            "value": 2,
+        },
+        headers={"Authorization": "Bearer token"},
+    )
+    assert response.status_code == 403
+    user.role = "admin"
+
 
 def test_start_stop_require_admin_role(client, monkeypatch):
     http_client, user = client
     published = []
     monkeypatch.setattr(worker_agent, "publish_command", _async_publish(published))
 
-    user.role = "operator"
+    user.role = "viewer"
     assert (
         http_client.post("/cameras/cam-01/stop").status_code == 403
     )

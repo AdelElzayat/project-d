@@ -21,6 +21,7 @@ from app.api.health import router as health_router
 from app.api.lines import router as lines_router
 from app.api.retention import router as retention_router
 from app.api.rules import router as rules_router
+from app.api.settings import router as settings_router
 from app.api.stream import router as stream_router
 from app.api.users import router as users_router
 from app.api.websocket import router as websocket_router
@@ -121,6 +122,7 @@ app.include_router(stream_router)
 app.include_router(aggregates_router)
 app.include_router(auth_router)
 app.include_router(users_router)
+app.include_router(settings_router)
 app.include_router(zones_router)
 app.include_router(lines_router)
 app.include_router(events_router)

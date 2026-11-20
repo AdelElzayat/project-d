@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 from redis.exceptions import RedisError
 
-from app.api.auth import Admin, CurrentUser, SessionDep
+from app.api.auth import Admin, AdminOrViewer, SessionDep
 from app.repositories import cameras as camera_repo
 from app.services import worker_agent, worker_status
 
@@ -74,7 +74,7 @@ async def stop_camera(camera_id: str, current_user: Admin):
 
 
 @router.get("/status")
-async def system_status(current_user: CurrentUser):
+async def system_status(current_user: AdminOrViewer):
     if not worker_status.get_cached_status(None):
         task = asyncio.create_task(worker_agent.request_status())
         task.add_done_callback(_log_status_request_error)

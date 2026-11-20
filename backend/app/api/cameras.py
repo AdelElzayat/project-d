@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import FileResponse
 from starlette.datastructures import UploadFile
 
-from app.api.auth import AdminOrOperator, CurrentUser, SessionDep
+from app.api.auth import Admin, AdminOrViewer, SessionDep
 from app.db.models.camera import Camera
 from app.db.security import encrypt_credential
 from app.repositories import cameras as camera_repo
@@ -99,13 +99,13 @@ def _store_reference_image(
 
 
 @router.get("/cameras")
-def list_cameras(db: SessionDep, current_user: CurrentUser):
+def list_cameras(db: SessionDep, current_user: AdminOrViewer):
     cameras = camera_repo.list_cameras(db)
     return {"cameras": [_camera_out(camera) for camera in cameras]}
 
 
 @router.post("/cameras", status_code=status.HTTP_201_CREATED)
-async def create_camera(request: Request, db: SessionDep, current_user: AdminOrOperator):
+async def create_camera(request: Request, db: SessionDep, current_user: Admin):
     form = await request.form()
     name = _form_field(form, "name")
     if name is None:
@@ -139,7 +139,7 @@ async def create_camera(request: Request, db: SessionDep, current_user: AdminOrO
 
 
 @router.get("/cameras/{camera_id}")
-def get_camera(camera_id: str, db: SessionDep, current_user: CurrentUser):
+def get_camera(camera_id: str, db: SessionDep, current_user: AdminOrViewer):
     camera = camera_repo.get_camera(db, camera_id)
     if camera is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Camera not found")
@@ -147,7 +147,7 @@ def get_camera(camera_id: str, db: SessionDep, current_user: CurrentUser):
 
 
 @router.put("/cameras/{camera_id}")
-async def update_camera(request: Request, camera_id: str, db: SessionDep, current_user: AdminOrOperator):
+async def update_camera(request: Request, camera_id: str, db: SessionDep, current_user: Admin):
     form = await request.form()
     camera = camera_repo.get_camera(db, camera_id)
     if camera is None:
@@ -181,14 +181,14 @@ async def update_camera(request: Request, camera_id: str, db: SessionDep, curren
 
 
 @router.delete("/cameras/{camera_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_camera(camera_id: str, db: SessionDep, current_user: AdminOrOperator):
+def delete_camera(camera_id: str, db: SessionDep, current_user: Admin):
     deleted = camera_repo.delete_camera(db, camera_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Camera not found")
 
 
 @router.get("/cameras/{camera_id}/reference-image")
-def get_reference_image(camera_id: str, db: SessionDep, current_user: CurrentUser):
+def get_reference_image(camera_id: str, db: SessionDep, current_user: AdminOrViewer):
     camera = camera_repo.get_camera(db, camera_id)
     if camera is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Camera not found")

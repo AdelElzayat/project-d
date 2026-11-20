@@ -106,7 +106,7 @@ def test_auth_me_user_not_found(mock_db):
 def test_require_role_insufficient():
     mock_user = MagicMock(spec=User)
     mock_user.role = "viewer"
-    role_guard = require_role("admin", "operator")
+    role_guard = require_role("admin")
 
     with pytest.raises(HTTPException) as exc_info:
         role_guard(mock_user)

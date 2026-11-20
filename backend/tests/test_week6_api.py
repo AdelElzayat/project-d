@@ -122,6 +122,10 @@ def test_ingest_aggregate_creates_and_updates(client):
     assert second.json()["value"] == 5
     assert second.json()["aggregate_id"] == first.json()["aggregate_id"]
 
+    listed = client.get("/aggregates")
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+
 
 def test_stream_requires_token(client):
     response = client.get("/stream/cam-01")
@@ -132,8 +136,10 @@ def test_stream_returns_404_when_worker_has_no_stream(client, monkeypatch):
     async def no_stream(camera_id):
         return None
 
+    user = MagicMock()
+    user.role = "admin"
     monkeypatch.setattr(worker_agent, "get_stream_url", no_stream)
-    monkeypatch.setattr(stream_api, "get_current_user", lambda db, token: None)
+    monkeypatch.setattr(stream_api, "get_current_user", lambda db, token: user)
 
     response = client.get("/stream/cam-01", params={"token": "token"})
     assert response.status_code == 404

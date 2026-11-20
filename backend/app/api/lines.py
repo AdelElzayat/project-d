@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, model_validator
 
-from app.api.auth import AdminOrOperator, CurrentUser, SessionDep
+from app.api.auth import Admin, AdminOrViewer, SessionDep
 from app.repositories import lines as line_repo
 from app.repositories.cameras import get_camera
 from contracts.zone_events import LineGeometry, RuleType
@@ -53,7 +53,7 @@ def _line_out(line) -> dict:
 
 
 @router.get("/lines")
-def list_lines(db: SessionDep, current_user: CurrentUser):
+def list_lines(db: SessionDep, current_user: AdminOrViewer):
     lines = line_repo.list_lines(db)
     return {"lines": [_line_out(line) for line in lines]}
 
@@ -62,7 +62,7 @@ def list_lines(db: SessionDep, current_user: CurrentUser):
 def create_line(
     line_data: LineCreate,
     db: SessionDep,
-    current_user: AdminOrOperator,
+    current_user: Admin,
 ):
     if get_camera(db, line_data.camera_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Camera not found")
@@ -71,7 +71,7 @@ def create_line(
 
 
 @router.get("/lines/{line_id}")
-def get_line(line_id: str, db: SessionDep, current_user: CurrentUser):
+def get_line(line_id: str, db: SessionDep, current_user: AdminOrViewer):
     line = line_repo.get_line(db, line_id)
     if line is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Line not found")
@@ -83,7 +83,7 @@ def update_line(
     line_id: str,
     line_data: LineUpdate,
     db: SessionDep,
-    current_user: AdminOrOperator,
+    current_user: Admin,
 ):
     line = line_repo.get_line(db, line_id)
     if line is None:
@@ -98,7 +98,7 @@ def update_line(
 
 
 @router.delete("/lines/{line_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_line(line_id: str, db: SessionDep, current_user: AdminOrOperator):
+def delete_line(line_id: str, db: SessionDep, current_user: Admin):
     deleted = line_repo.delete_line(db, line_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Line not found")

@@ -2,7 +2,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, status
 
-from app.api.auth import SessionDep
+from app.api.auth import Admin, AdminOrViewer, SessionDep
 from app.repositories import alerts as alerts_repo
 from app.services.alerts import alert_message, alert_response, persist_alert
 from app.services.event_broadcaster import manager
@@ -12,7 +12,7 @@ router = APIRouter(prefix="/alerts", tags=["alerts"])
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-async def ingest_alert(alert: ContractAlert, db: SessionDep):
+async def ingest_alert(alert: ContractAlert, db: SessionDep, current_user: Admin):
     persisted = persist_alert(db, alert)
     await manager.broadcast(alert_message(persisted))
     return alert_response(persisted)
@@ -21,6 +21,7 @@ async def ingest_alert(alert: ContractAlert, db: SessionDep):
 @router.get("/active")
 def list_active_alerts(
     db: SessionDep,
+    current_user: AdminOrViewer,
     camera_id: str | None = None,
     zone_id: str | None = None,
     rule_type: str | None = None,
@@ -48,6 +49,7 @@ def list_active_alerts(
 @router.get("/history")
 def list_alert_history(
     db: SessionDep,
+    current_user: AdminOrViewer,
     camera_id: str | None = None,
     zone_id: str | None = None,
     rule_type: str | None = None,
@@ -73,7 +75,7 @@ def list_alert_history(
 
 
 @router.post("/{alert_id}/acknowledge")
-async def acknowledge_alert(alert_id: str, db: SessionDep):
+async def acknowledge_alert(alert_id: str, db: SessionDep, current_user: Admin):
     alert = alerts_repo.acknowledge_alert(db, alert_id)
     if alert is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")

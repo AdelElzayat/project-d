@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, model_validator
 
-from app.api.auth import AdminOrOperator, CurrentUser, SessionDep
+from app.api.auth import Admin, AdminOrViewer, SessionDep
 from app.repositories import zones as zone_repo
 from app.repositories.cameras import get_camera
 from contracts.zone_events import LineGeometry, PolygonGeometry, RuleType
@@ -80,7 +80,7 @@ def _zone_out(zone) -> dict:
 
 
 @router.get("/zones")
-def list_zones(db: SessionDep, current_user: CurrentUser):
+def list_zones(db: SessionDep, current_user: AdminOrViewer):
     zones = zone_repo.list_zones(db)
     return {"zones": [_zone_out(zone) for zone in zones]}
 
@@ -89,7 +89,7 @@ def list_zones(db: SessionDep, current_user: CurrentUser):
 def create_zone(
     zone_data: ZoneCreate,
     db: SessionDep,
-    current_user: AdminOrOperator,
+    current_user: Admin,
 ):
     if get_camera(db, zone_data.camera_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Camera not found")
@@ -98,7 +98,7 @@ def create_zone(
 
 
 @router.get("/zones/{zone_id}")
-def get_zone(zone_id: str, db: SessionDep, current_user: CurrentUser):
+def get_zone(zone_id: str, db: SessionDep, current_user: AdminOrViewer):
     zone = zone_repo.get_zone(db, zone_id)
     if zone is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Zone not found")
@@ -110,7 +110,7 @@ def update_zone(
     zone_id: str,
     zone_data: ZoneUpdate,
     db: SessionDep,
-    current_user: AdminOrOperator,
+    current_user: Admin,
 ):
     zone = zone_repo.get_zone(db, zone_id)
     if zone is None:
@@ -125,7 +125,7 @@ def update_zone(
 
 
 @router.delete("/zones/{zone_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_zone(zone_id: str, db: SessionDep, current_user: AdminOrOperator):
+def delete_zone(zone_id: str, db: SessionDep, current_user: Admin):
     deleted = zone_repo.delete_zone(db, zone_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Zone not found")

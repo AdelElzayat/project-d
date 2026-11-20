@@ -34,7 +34,12 @@ async def proxy_stream(
             detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    get_current_user(db, auth_token)
+    user = get_current_user(db, auth_token)
+    if user.role not in {"admin", "viewer"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient role",
+        )
 
     stream_url = await worker_agent.get_stream_url(camera_id)
     if not stream_url:

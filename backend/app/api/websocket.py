@@ -28,12 +28,12 @@ def _bearer_token(authorization: str | None) -> str | None:
     return None
 
 
-def _db_user_exists(db: Session, user_id: str) -> bool:
+def _db_user(db: Session, user_id: str) -> User | None:
     try:
-        return db.get(User, user_id) is not None
+        return db.get(User, user_id)
     except SQLAlchemyError:
         logger.debug("could not verify websocket user %s", user_id, exc_info=True)
-        return False
+        return None
 
 
 def _handle_client_message(
@@ -66,8 +66,12 @@ async def websocket_gateway(
     if payload.get("type") != "access" or not payload.get("sub"):
         await websocket.close(code=4401, reason="Invalid access token")
         return
-    if not _db_user_exists(db, str(payload["sub"])):
+    user = _db_user(db, str(payload["sub"]))
+    if user is None:
         await websocket.close(code=4401, reason="User not found")
+        return
+    if user.role not in {"admin", "viewer"}:
+        await websocket.close(code=4403, reason="Insufficient role")
         return
 
     queue = await manager.connect(websocket)

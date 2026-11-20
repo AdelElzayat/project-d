@@ -2,7 +2,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, status
 
-from app.api.auth import CurrentUser, SessionDep
+from app.api.auth import AdminOrViewer, SessionDep
 from app.repositories import analytics as analytics_repo
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
@@ -11,7 +11,7 @@ router = APIRouter(prefix="/analytics", tags=["analytics"])
 @router.get("/counts-over-time")
 def counts_over_time(
     db: SessionDep,
-    current_user: CurrentUser,
+    current_user: AdminOrViewer,
     since: datetime | None = None,
     until: datetime | None = None,
     camera_id: str | None = None,
@@ -30,7 +30,7 @@ def counts_over_time(
 @router.get("/counts-per-class")
 def counts_per_class(
     db: SessionDep,
-    current_user: CurrentUser,
+    current_user: AdminOrViewer,
     since: datetime | None = None,
     until: datetime | None = None,
     camera_id: str | None = None,
@@ -43,7 +43,7 @@ def counts_per_class(
 @router.get("/counts-per-zone")
 def counts_per_zone(
     db: SessionDep,
-    current_user: CurrentUser,
+    current_user: AdminOrViewer,
     since: datetime | None = None,
     until: datetime | None = None,
     camera_id: str | None = None,
@@ -56,7 +56,7 @@ def counts_per_zone(
 @router.get("/zone-entry-exit")
 def zone_entry_exit_analytics(
     db: SessionDep,
-    current_user: CurrentUser,
+    current_user: AdminOrViewer,
     since: datetime | None = None,
     until: datetime | None = None,
     camera_id: str | None = None,
@@ -69,7 +69,7 @@ def zone_entry_exit_analytics(
 @router.get("/dwell-time")
 def dwell_time_analytics(
     db: SessionDep,
-    current_user: CurrentUser,
+    current_user: AdminOrViewer,
     since: datetime | None = None,
     until: datetime | None = None,
     camera_id: str | None = None,
@@ -82,7 +82,7 @@ def dwell_time_analytics(
 @router.get("/alerts-per-day")
 def alerts_per_day(
     db: SessionDep,
-    current_user: CurrentUser,
+    current_user: AdminOrViewer,
     since: datetime | None = None,
     until: datetime | None = None,
     camera_id: str | None = None,
