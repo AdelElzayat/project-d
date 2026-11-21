@@ -12,9 +12,12 @@ def get_camera(db: Session, camera_id: str) -> Camera | None:
 
 
 def list_cameras(
-    db: Session, skip: int = 0, limit: int = 100
+    db: Session, skip: int = 0, limit: int = 100, camera_id: str | None = None
 ) -> list[Camera]:
-    return db.scalars(select(Camera).offset(skip).limit(limit)).all()
+    query = select(Camera)
+    if camera_id:
+        query = query.where(Camera.camera_id == camera_id)
+    return db.scalars(query.offset(skip).limit(limit)).all()
 
 
 def create_camera(db: Session, camera_data: dict[str, Any]) -> Camera:

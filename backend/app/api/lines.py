@@ -53,8 +53,10 @@ def _line_out(line) -> dict:
 
 
 @router.get("/lines")
-def list_lines(db: SessionDep, current_user: AdminOrViewer):
-    lines = line_repo.list_lines(db)
+def list_lines(
+    db: SessionDep, current_user: AdminOrViewer, camera_id: str | None = None
+):
+    lines = line_repo.list_lines(db, camera_id=camera_id)
     return {"lines": [_line_out(line) for line in lines]}
 
 

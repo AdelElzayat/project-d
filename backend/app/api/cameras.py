@@ -180,8 +180,10 @@ def _store_reference_image(
 
 
 @router.get("/cameras")
-def list_cameras(db: SessionDep, current_user: AdminOrViewer):
-    cameras = camera_repo.list_cameras(db)
+def list_cameras(
+    db: SessionDep, current_user: AdminOrViewer, camera_id: str | None = None
+):
+    cameras = camera_repo.list_cameras(db, camera_id=camera_id)
     return {"cameras": [_camera_out(camera) for camera in cameras]}
 
 

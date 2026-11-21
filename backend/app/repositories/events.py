@@ -89,18 +89,26 @@ def list_event_trajectories(
     return db.scalars(query).all()
 
 
-def event_stats(db: Session) -> dict[str, Any]:
-    total = db.scalar(select(func.count()).select_from(Event)) or 0
+def event_stats(db: Session, camera_id: str | None = None) -> dict[str, Any]:
+    query = select(Event.event_type, Event.camera_id)
+    if camera_id:
+        query = query.where(Event.camera_id == camera_id)
+    subquery = query.subquery()
+    total = db.scalar(select(func.count()).select_from(subquery)) or 0
     by_type = {
         event_type: count
         for event_type, count in db.execute(
-            select(Event.event_type, func.count()).group_by(Event.event_type)
+            select(subquery.c.event_type, func.count())
+            .select_from(subquery)
+            .group_by(subquery.c.event_type)
         ).all()
     }
     by_camera = {
-        camera_id: count
-        for camera_id, count in db.execute(
-            select(Event.camera_id, func.count()).group_by(Event.camera_id)
+        event_camera_id: count
+        for event_camera_id, count in db.execute(
+            select(subquery.c.camera_id, func.count())
+            .select_from(subquery)
+            .group_by(subquery.c.camera_id)
         ).all()
     }
     return {"total": total, "by_type": by_type, "by_camera": by_camera}

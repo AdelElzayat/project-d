@@ -11,9 +11,12 @@ def get_line(db: Session, line_id: str) -> Line | None:
 
 
 def list_lines(
-    db: Session, skip: int = 0, limit: int = 100
+    db: Session, skip: int = 0, limit: int = 100, camera_id: str | None = None
 ) -> list[Line]:
-    return db.scalars(select(Line).offset(skip).limit(limit)).all()
+    query = select(Line)
+    if camera_id:
+        query = query.where(Line.camera_id == camera_id)
+    return db.scalars(query.offset(skip).limit(limit)).all()
 
 
 def create_line(db: Session, line_data: dict[str, Any]) -> Line:

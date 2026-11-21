@@ -80,8 +80,10 @@ def _zone_out(zone) -> dict:
 
 
 @router.get("/zones")
-def list_zones(db: SessionDep, current_user: AdminOrViewer):
-    zones = zone_repo.list_zones(db)
+def list_zones(
+    db: SessionDep, current_user: AdminOrViewer, camera_id: str | None = None
+):
+    zones = zone_repo.list_zones(db, camera_id=camera_id)
     return {"zones": [_zone_out(zone) for zone in zones]}
 
 

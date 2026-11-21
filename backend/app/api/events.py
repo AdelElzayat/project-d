@@ -60,8 +60,10 @@ def list_events(
 
 
 @router.get("/stats")
-def get_event_stats(db: SessionDep, current_user: AdminOrViewer):
-    return events_repo.event_stats(db)
+def get_event_stats(
+    db: SessionDep, current_user: AdminOrViewer, camera_id: str | None = None
+):
+    return events_repo.event_stats(db, camera_id=camera_id)
 
 
 @router.get("/trajectories/history")

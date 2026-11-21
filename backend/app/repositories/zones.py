@@ -11,9 +11,12 @@ def get_zone(db: Session, zone_id: str) -> Zone | None:
 
 
 def list_zones(
-    db: Session, skip: int = 0, limit: int = 100
+    db: Session, skip: int = 0, limit: int = 100, camera_id: str | None = None
 ) -> list[Zone]:
-    return db.scalars(select(Zone).offset(skip).limit(limit)).all()
+    query = select(Zone)
+    if camera_id:
+        query = query.where(Zone.camera_id == camera_id)
+    return db.scalars(query.offset(skip).limit(limit)).all()
 
 
 def create_zone(db: Session, zone_data: dict[str, Any]) -> Zone:
