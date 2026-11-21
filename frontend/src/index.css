@@ -1816,6 +1816,20 @@ dl {
   margin-top: 16px;
 }
 
+.live-feed-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.live-feed-grid .video-frame {
+  min-height: 280px;
+}
+
+.live-feed-grid .video-stream {
+  max-height: 360px;
+}
+
 .live-control-field {
   display: grid;
   min-width: 0;
@@ -4184,7 +4198,8 @@ dl {
   .grid-2-wide,
   .detail-grid,
   .editor-layout,
-  .content-grid {
+  .content-grid,
+  .live-feed-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -4281,7 +4296,8 @@ dl {
     width: 100%;
   }
 
-  .page-actions .button {
+  .page-actions .button,
+  .detail-actions .button {
     flex: 1;
   }
 
@@ -4298,6 +4314,10 @@ dl {
     flex-direction: column;
   }
 
+  .live-control-field {
+    flex-basis: 100%;
+  }
+
   .live-control-field select {
     max-width: none;
     width: 100%;
@@ -4305,6 +4325,10 @@ dl {
 
   .video-frame {
     min-height: 300px;
+  }
+
+  .live-feed-grid .video-frame {
+    min-height: 220px;
   }
 
   .drawing-canvas {

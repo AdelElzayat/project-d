@@ -130,14 +130,21 @@ function formatTime(value: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleTimeString();
 }
 
+function buildMjpegUrl(cameraId: string): string {
+  const token = getToken();
+
+  return `${getApiBaseUrl()}/stream/${encodeURIComponent(cameraId)}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+}
+
 function Live() {
   const { role } = useAuth();
   const { cameras } = useCameras();
   const { alerts: liveAlerts } = useAlertNotifications();
 
   const [selectedCameraId, setSelectedCameraId] = useState('');
+  const [secondaryCameraId, setSecondaryCameraId] = useState('');
   const [connected, setConnected] = useState(false);
-  const [streamFailed, setStreamFailed] = useState(false);
+  const [failedStreams, setFailedStreams] = useState<Record<string, boolean>>({});
   const [liveByCamera, setLiveByCamera] = useState<
     Record<string, LiveSnapshot>
   >({});
@@ -150,13 +157,22 @@ function Live() {
   useEffect(() => {
     if (cameras.length === 0) {
       setSelectedCameraId('');
+      setSecondaryCameraId('');
       return;
     }
 
     if (!cameras.some((camera) => camera.camera_id === selectedCameraId)) {
       setSelectedCameraId(cameras[0].camera_id);
     }
-  }, [cameras, selectedCameraId]);
+
+    if (
+      secondaryCameraId &&
+      (!cameras.some((camera) => camera.camera_id === secondaryCameraId) ||
+        secondaryCameraId === selectedCameraId)
+    ) {
+      setSecondaryCameraId('');
+    }
+  }, [cameras, selectedCameraId, secondaryCameraId]);
 
   useEffect(() => {
     const apiBase = getApiBaseUrl();
@@ -212,16 +228,22 @@ function Live() {
   );
   const snapshot = liveByCamera[selectedCameraId] ?? emptySnapshot();
 
-  const token = getToken();
-  const mjpegUrl = selectedCameraId
-    ? `${getApiBaseUrl()}/stream/${encodeURIComponent(selectedCameraId)}${token ? `?token=${encodeURIComponent(token)}` : ''}`
-    : '';
+  const feedIds = [selectedCameraId, secondaryCameraId].filter(
+    (id, index, ids) => id && ids.indexOf(id) === index,
+  );
+  const feeds = feedIds.map((cameraId) => ({
+    cameraId,
+    name:
+      cameras.find((camera) => camera.camera_id === cameraId)?.name ??
+      cameraId,
+    url: buildMjpegUrl(cameraId),
+  }));
 
   useEffect(() => {
-    setStreamFailed(false);
+    setFailedStreams({});
     setActionError(null);
     setActionNotice(null);
-  }, [mjpegUrl]);
+  }, [selectedCameraId, secondaryCameraId]);
 
   const classCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -334,6 +356,34 @@ function Live() {
             </Field>
           </div>
 
+          <div className="live-control-field">
+            <Field
+              label="Second camera (optional)"
+              htmlFor="live-secondary-camera"
+            >
+              <select
+                id="live-secondary-camera"
+                className="select"
+                value={secondaryCameraId}
+                onChange={(event) =>
+                  setSecondaryCameraId(event.target.value)
+                }
+              >
+                <option value="">None</option>
+
+                {cameras.map((camera) => (
+                  <option
+                    key={camera.camera_id}
+                    value={camera.camera_id}
+                    disabled={camera.camera_id === selectedCameraId}
+                  >
+                    {camera.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+
           {role === 'admin' && selectedCameraId && (
             <div className="live-actions">
               <button
@@ -364,52 +414,46 @@ function Live() {
         <div>
           <h2 className="section-title">Video feed</h2>
           <p className="section-subtitle">
-            Live frames published by the selected worker
+            Live frames published by the selected workers
           </p>
         </div>
       </div>
 
-      <Card
-        title="Live stream"
-        subtitle={
-          selectedCamera ? `${selectedCamera.name} · MJPEG` : 'Awaiting camera'
-        }
-        actions={<Badge tone="info">MJPEG</Badge>}
-        flush
-      >
-        <div className="video-frame">
-          {!selectedCameraId ? (
+      {feeds.length === 0 ? (
+        <Card flush>
+          <div className="video-frame">
             <EmptyState
               icon={<Video size={24} />}
               title="Live Video Stream"
               text="Select a camera to view its live stream."
             />
-          ) : streamFailed ? (
-            <EmptyState
-              icon={<Video size={24} />}
-              title="Live Video Stream"
-              text="Start the worker to publish the MJPEG stream."
-              action={
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={() => setStreamFailed(false)}
-                >
-                  Retry stream
-                </button>
+          </div>
+        </Card>
+      ) : (
+        <div className="live-feed-grid">
+          {feeds.map((feed) => (
+            <LiveFeed
+              key={feed.cameraId}
+              cameraId={feed.cameraId}
+              name={feed.name}
+              url={feed.url}
+              failed={Boolean(failedStreams[feed.cameraId])}
+              onFailure={() =>
+                setFailedStreams((previous) => ({
+                  ...previous,
+                  [feed.cameraId]: true,
+                }))
+              }
+              onRetry={() =>
+                setFailedStreams((previous) => ({
+                  ...previous,
+                  [feed.cameraId]: false,
+                }))
               }
             />
-          ) : (
-            <img
-              key={mjpegUrl}
-              className="video-stream"
-              src={mjpegUrl}
-              alt={`Live video stream for ${selectedCamera?.name ?? selectedCameraId}`}
-              onError={() => setStreamFailed(true)}
-            />
-          )}
+          ))}
         </div>
-      </Card>
+      )}
 
       <div className="live-sections">
         <div className="stats-grid">
@@ -535,6 +579,60 @@ function Live() {
         </Card>
       </div>
     </div>
+  );
+}
+
+type LiveFeedProps = {
+  cameraId: string;
+  name: string;
+  url: string;
+  failed: boolean;
+  onFailure: () => void;
+  onRetry: () => void;
+};
+
+function LiveFeed({
+  cameraId,
+  name,
+  url,
+  failed,
+  onFailure,
+  onRetry,
+}: LiveFeedProps) {
+  return (
+    <Card
+      title={name}
+      subtitle={cameraId}
+      actions={<Badge tone="info">MJPEG</Badge>}
+      flush
+    >
+      <div className="video-frame">
+        {failed ? (
+          <EmptyState
+            icon={<Video size={24} />}
+            title="Live Video Stream"
+            text="Start the worker to publish the MJPEG stream."
+            action={
+              <button
+                type="button"
+                className="button secondary"
+                onClick={onRetry}
+              >
+                Retry stream
+              </button>
+            }
+          />
+        ) : (
+          <img
+            key={url}
+            className="video-stream"
+            src={url}
+            alt={`Live video stream for ${name}`}
+            onError={onFailure}
+          />
+        )}
+      </div>
+    </Card>
   );
 }
 

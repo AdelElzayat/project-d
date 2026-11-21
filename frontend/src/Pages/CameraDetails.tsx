@@ -38,6 +38,7 @@ export default function CameraDetails() {
   const { cameraId } = useParams<{ cameraId: string }>();
   const { cameras, isLoading: camerasLoading } = useCameras();
   const camera = cameras.find((item) => item.camera_id === cameraId);
+  const isOnline = camera?.status.toLowerCase() === 'online';
 
   const [zones, setZones] = useState<ZoneRecord[]>([]);
   const [lines, setLines] = useState<LineRecord[]>([]);
@@ -147,11 +148,15 @@ export default function CameraDetails() {
     );
   }
 
+  if (camerasLoading) {
+    return <LoadingState label="Loading camera..." />;
+  }
+
   return (
     <div>
       <PageHeader
         eyebrow="CAMERA DETAILS"
-        title={camera?.name ?? 'Loading camera...'}
+        title={camera?.name ?? 'Camera details'}
         subtitle={`${camera?.location || 'Location not set'} · ${cameraId}`}
         actions={
           <div className="detail-actions">
@@ -200,7 +205,7 @@ export default function CameraDetails() {
               <dt>Status</dt>
               <dd>
                 <StatusPill status={camera?.status ?? 'offline'}>
-                  {camera?.status === 'online' ? 'Online' : 'Offline'}
+                  {isOnline ? 'Online' : 'Offline'}
                 </StatusPill>
               </dd>
             </div>
