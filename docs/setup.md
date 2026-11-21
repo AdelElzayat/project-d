@@ -4,6 +4,11 @@ This is the copy-paste setup for `project-d` on Windows PowerShell. It is
 derived from `README.md`; keep the README as the source for team workflow and
 branch rules. Use `docs/week6_mvp_runbook.md` for the Week 6 MVP run itself.
 
+The Week 8 System Health and Compose integration depends on W8-T4 (the
+camera-addressed API contract and database verification delivered as `29ee26e`
+and `0a6c11d`). That deliverable must land on `main` by mid-week before this
+task integrates; it was present at HEAD `6d0baa8` when this guide was updated.
+
 ## Prerequisites
 
 - `Git`, Python 3.13 from python.org (with the launcher), Node.js 24 (Node
@@ -137,8 +142,9 @@ The API docs are at `http://localhost:8000/docs`, the health check at
 
 ### Native CV worker agent
 
-The CV worker is **not** a Compose service. Start the Redis supervisor from
-the repository root with the CV environment active. It listens for commands
+The native CV worker supervisor is **not** a Compose service; the two demo
+worker containers are described below. Start the Redis supervisor from the
+repository root with the CV environment active. It listens for commands
 on `worker:commands`, publishes status on `worker:status`, and starts one
 `cv_worker/worker.py` process per camera command.
 
@@ -170,15 +176,66 @@ docker compose --profile dev down
 ```
 
 Compose reads the root `.env`. The `dev` profile starts Postgres, Redis, the
-backend, the frontend (Vite on port 5173), and an idle `cvcore` placeholder
-container. The `production` profile starts the nginx proxy, production frontend
-image, backend, Postgres, and Redis; development-only services are excluded.
-Neither profile runs the CV worker agent or worker processes: run the native
-agent in a separate terminal as shown above. The backend container has
-`extra_hosts: ["host.docker.internal:host-gateway"]` for the worker's MJPEG
-stream and mounts `./cv_worker/outputs/snapshots` read-only so event snapshots
-can be served through `GET /events/{event_id}/snapshot`. Production requires
-non-default `SECRET_KEY` and `SEED_ADMIN_PASSWORD` values.
+backend, the frontend (Vite on port 5173), the idle `cvcore` placeholder, and
+two CV worker containers (`cv-worker-1` and `cv-worker-2`). The `production`
+profile starts the nginx proxy, production frontend image, backend, Postgres,
+and Redis; development-only services are excluded.
+
+Both demo workers mount `./cv_worker/videos` read-only at
+`/app/cv_worker/videos` and loop `sample.mp4` and `sample2.mp4` as `camera_1`
+and `camera_2`. Their MJPEG ports (8765 and 8766) are advertised over the
+Compose network, so `/status` and System Health show them online. Snapshots go
+to `./cv_worker/outputs/snapshots`, which the backend mounts read-only for
+`GET /events/{event_id}/snapshot`. The backend keeps
+`extra_hosts: ["host.docker.internal:host-gateway"]` for native workers.
+Production requires non-default `SECRET_KEY` and `SEED_ADMIN_PASSWORD` values.
+
+#### Demo videos and GPU check
+
+`cv_worker/videos/` is gitignored. On a clean clone, create it and place
+`sample.mp4` and `sample2.mp4` there before starting the workers; the Compose
+mount is read-only and an empty folder leaves both workers without a source.
+
+Check the GPU path before starting the `dev` profile:
+
+```powershell
+nvidia-smi
+docker run --rm --gpus all nvidia/cuda:13.0.0-base-noble nvidia-smi
+```
+
+When both commands succeed, both workers run in containers with GPU access
+(each container reserves one GPU on a multi-GPU host). If either command
+fails, leave the two worker containers stopped and run two native workers
+instead. Native workers need `yolov8n.pt` at the repository root; the demo
+downloads it into `cv_worker/`, so copy it up once if the root copy is missing.
+
+In one terminal run the first native worker:
+
+```powershell
+cd cv_worker
+.\.venv\Scripts\Activate.ps1
+cd ..
+$env:REDIS_URL = "redis://localhost:6379/0"
+python -m cv_worker.worker --source cv_worker/videos/sample.mp4 --camera-id camera_1 --device cpu --host 0.0.0.0 --port 8765 --mjpeg-public-host host.docker.internal --max-frames 0 --loop
+```
+
+In a second terminal set the same environment variables and run the second
+native worker:
+
+```powershell
+cd cv_worker
+.\.venv\Scripts\Activate.ps1
+cd ..
+$env:REDIS_URL = "redis://localhost:6379/0"
+python -m cv_worker.worker --source cv_worker/videos/sample2.mp4 --camera-id camera_2 --device cpu --host 0.0.0.0 --port 8766 --mjpeg-public-host host.docker.internal --max-frames 0 --loop
+```
+
+Keep Postgres, Redis, the backend, and the frontend running for the native
+fallback:
+
+```powershell
+docker compose --profile dev up --build -d postgres redis backend frontend cvcore
+```
 
 ## 5. Verify your setup
 
@@ -224,6 +281,38 @@ reachable source before expecting frames from a worker.
 `npm run lint` (not `npx tsc --noEmit`) is the frontend type check: the root
 `tsconfig.json` is a solution file and checks no source files.
 
+## Week 8 clean-machine verification
+
+On a clean clone, install each track's dependencies from sections 2 and 3,
+create `cv_worker/videos/` with `sample.mp4` and `sample2.mp4` as described in
+section 4, then run the checks below from the repository root:
+
+```powershell
+py --version
+node --version
+docker --version
+docker compose version
+nvidia-smi
+docker compose --profile dev config --quiet
+```
+
+Start the dev profile, wait for the Postgres, Redis, and backend health checks
+to pass, and confirm both demo workers are online:
+
+```powershell
+docker compose --profile dev up --build -d
+docker compose --profile dev ps
+Invoke-RestMethod http://localhost:8000/health
+$token = (Invoke-RestMethod -Uri http://localhost:8000/auth/login -Method Post -ContentType application/json -Body '{"username":"admin","password":"admin1234"}').access_token
+Invoke-RestMethod -Uri http://localhost:8000/status -Headers @{ Authorization = "Bearer $token" }
+```
+
+Open `http://localhost:5173/system-health` and confirm the API service is
+Online, the worker supervisor reports two registered workers, the Event stream
+shows the two cameras live, and both `camera_1` and `camera_2` appear in the
+Workers table. If the GPU check failed and native workers are used instead,
+the same two cameras must appear after the fallback commands in section 4.
+
 ## Verified on
 
 These commands were run on this project during the Week 6 audit and the
@@ -245,6 +334,19 @@ remediation that followed it:
 The Compose daemon was not available in the audit environment, so no
 container was started and no live stream was verified there. Those runtime
 checks are explicitly PENDING in `docs/week6_mvp_checklist.md`.
+
+The Week 8 System Health and Compose integration added these checks:
+
+| Environment | Command | Result |
+|---|---|---|
+| GPU check (repo root) | `nvidia-smi` | passed (NVIDIA GeForce RTX 4060 Laptop GPU) |
+| Compose syntax (repo root) | `docker compose --profile dev config --quiet`; `docker compose --profile production config --quiet` | exit code 0 for both profiles |
+| Frontend (`frontend/`) | `npm run lint`; `npm run build`; `npx vitest run` | clean; build succeeded with the pre-existing chunk-size warning; **7 passed** files, **23 passed** tests |
+
+The Docker CLI is installed, but the Docker daemon was not running in the
+verification environment, so no container was started and the live two-worker
+stream was not exercised there. Run the clean-machine steps above on a host
+with Docker Desktop running to complete that runtime check.
 
 ## Troubleshooting
 

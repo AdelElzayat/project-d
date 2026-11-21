@@ -214,6 +214,100 @@ services:
     networks:
       - app-network
 
+  cv-worker-1:
+    profiles:
+      - dev
+    build:
+      context: .
+      dockerfile: ./cv_worker/Dockerfile
+    container_name: cv-worker-1
+    restart: unless-stopped
+    environment:
+      - REDIS_URL=${REDIS_URL}
+      - MJPEG_PUBLIC_HOST=cv-worker-1
+    volumes:
+      - ./cv_worker/videos:/app/cv_worker/videos:ro
+      - ./cv_worker/outputs/snapshots:/app/cv_worker/outputs/snapshots
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+    command:
+      - python
+      - -u
+      - cv_worker/worker.py
+      - --source
+      - /app/cv_worker/videos/sample.mp4
+      - --camera-id
+      - camera_1
+      - --device
+      - cuda:0
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8765"
+      - --mjpeg-public-host
+      - cv-worker-1
+      - --max-frames
+      - "0"
+      - --loop
+      - --snapshots
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  cv-worker-2:
+    profiles:
+      - dev
+    build:
+      context: .
+      dockerfile: ./cv_worker/Dockerfile
+    container_name: cv-worker-2
+    restart: unless-stopped
+    environment:
+      - REDIS_URL=${REDIS_URL}
+      - MJPEG_PUBLIC_HOST=cv-worker-2
+    volumes:
+      - ./cv_worker/videos:/app/cv_worker/videos:ro
+      - ./cv_worker/outputs/snapshots:/app/cv_worker/outputs/snapshots
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+    command:
+      - python
+      - -u
+      - cv_worker/worker.py
+      - --source
+      - /app/cv_worker/videos/sample2.mp4
+      - --camera-id
+      - camera_2
+      - --device
+      - cuda:0
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8766"
+      - --mjpeg-public-host
+      - cv-worker-2
+      - --max-frames
+      - "0"
+      - --loop
+      - --snapshots
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
 networks:
   app-network:
     driver: bridge
