@@ -126,12 +126,15 @@ def test_production_requires_non_default_secret() -> None:
             secret_key="REPLACE_WITH_A_LONG_RANDOM_JWT_SECRET",
         )
 
+    valid_credential_key = "M1Lagg36jylQdn1svXAkknciESSBHqZeJLGYQzXt5cI="
     settings = Settings(
         _env_file=None,
         environment="production",
         secret_key="a-long-random-secret",
+        credential_key=valid_credential_key,
     )
     assert settings.secret_key == "a-long-random-secret"
+    assert settings.credential_key == valid_credential_key
 
 
 def test_event_list_pagination_is_bounded(client: TestClient) -> None:
