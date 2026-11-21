@@ -91,6 +91,25 @@ async function mockApi(page: Page) {
       return;
     }
 
+    if (request.method() === 'POST' && path === '/auth/logout') {
+      await route.fulfill({ status: 204, headers: responseHeaders, body: '' });
+      return;
+    }
+
+    if (path.startsWith('/stream/') && path.endsWith('/token')) {
+      const cameraId = path.split('/')[2];
+      await route.fulfill({
+        status: 200,
+        headers: responseHeaders,
+        body: JSON.stringify({
+          token: `stream-token-${cameraId}`,
+          token_type: 'stream',
+          expires_in: 300,
+        }),
+      });
+      return;
+    }
+
     if (path === '/auth/me') {
       await route.fulfill({
         status: 200,
@@ -185,6 +204,7 @@ async function mockApi(page: Page) {
 async function signIn(page: Page) {
   await page.goto('/login');
   await page.getByLabel('Username').fill('admin');
+  // Mocked login only; the real dev seed password is random (docs/setup.md).
   await page.locator('#password').fill('admin1234');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/overview$/);
@@ -194,7 +214,7 @@ test.beforeEach(async ({ page }) => {
   await mockApi(page);
 });
 
-test('logs in with the seeded admin account', async ({ page }) => {
+test('logs in with mocked admin credentials', async ({ page }) => {
   await signIn(page);
 
   await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();

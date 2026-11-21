@@ -37,3 +37,13 @@ remain **Open** with an owner even where configuration was staged.
   the passing Playwright smoke test; neither covers a live worker.
 - Keep this log updated with reproduction evidence and owner sign-off before
   changing any Open item to Fixed.
+
+## Week 8 update (2026-11-21)
+
+- W6-009 and W6-010 are now resolved: logout revokes access tokens for REST,
+  refresh and `/ws`, and MJPEG uses short-lived camera-scoped stream tokens.
+  Evidence: `docs/week8_bug_log.md`.
+- The live worker/Docker runtime evidence missing in Week 6 was collected in
+  Week 8 for services, migrations, both workers, MJPEG frames, status metrics
+  and backup/restore. UI-driven checks and clean shutdown remain open in
+  `docs/week6_mvp_checklist.md`.

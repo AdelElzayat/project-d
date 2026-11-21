@@ -4,7 +4,7 @@ from typing import Annotated
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHash, VerifyMismatchError
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt import PyJWTError, decode, encode
 from pydantic import BaseModel
@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db.models.user import User
 from app.db.session import get_db
+from app.services.token_revocation import is_revoked, revoke_token
 
 router = APIRouter()
 
@@ -78,6 +79,7 @@ def _create_access_token(user_id: str, role: str) -> str:
         role,
         "access",
         timedelta(minutes=settings.access_token_expire_minutes),
+        unique=True,
     )
 
 
@@ -110,6 +112,12 @@ def get_current_user(db: SessionDep, token: Token) -> User:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token type",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if is_revoked(payload):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token has been revoked",
             headers={"WWW-Authenticate": "Bearer"},
         )
     user_id = payload.get("sub")
@@ -185,6 +193,11 @@ def refresh(request: RefreshRequest, db: SessionDep):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token type",
         )
+    if is_revoked(payload):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token has been revoked",
+        )
     subject = payload.get("sub")
     role = payload.get("role")
     if not isinstance(subject, str) or not subject or not isinstance(role, str):
@@ -221,3 +234,18 @@ def current_user(user: AdminOrViewer):
         "email": user.email,
         "role": user.role,
     }
+
+
+@router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(token: Token) -> Response:
+    """Revoke the presented token and its session siblings.
+
+    Logout is idempotent: an already invalid or expired token still clears the
+    client-side session without producing an error.
+    """
+    try:
+        payload = _decode_token(token)
+    except PyJWTError:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    revoke_token(payload)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

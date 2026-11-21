@@ -1,9 +1,11 @@
 import os
+import secrets
 
 from argon2 import PasswordHasher
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import INSECURE_ADMIN_PASSWORDS
 from app.db.models.camera import Camera
 from app.db.models.role import Role
 from app.db.models.user import User
@@ -18,16 +20,21 @@ DEFAULT_ROLES = (
 )
 
 
-INSECURE_ADMIN_PASSWORDS = {"admin1234", "REPLACE_WITH_A_STRONG_ADMIN_PASSWORD"}
-
-
 def seed() -> None:
-    admin_password = os.getenv("SEED_ADMIN_PASSWORD", "admin1234")
+    environment = os.getenv("ENVIRONMENT", "development")
+    configured_password = os.getenv("SEED_ADMIN_PASSWORD") or None
     if (
-        os.getenv("ENVIRONMENT") == "production"
-        and admin_password in INSECURE_ADMIN_PASSWORDS
+        environment in {"staging", "production"}
+        and configured_password in INSECURE_ADMIN_PASSWORDS
     ):
-        raise RuntimeError("SEED_ADMIN_PASSWORD must be overridden in production")
+        raise RuntimeError(
+            "SEED_ADMIN_PASSWORD must be overridden outside development"
+        )
+
+    # Development no longer ships a fixed admin password. A random one is
+    # generated on first seed and printed once for the operator.
+    generated_password = configured_password is None
+    admin_password = configured_password or secrets.token_urlsafe(24)
     engine = get_engine()
     with Session(engine) as session:
         for name, description in DEFAULT_ROLES:
@@ -44,6 +51,11 @@ def seed() -> None:
             )
             session.add(admin)
             session.flush()
+            if generated_password:
+                print(
+                    "Generated admin password for local development: "
+                    f"{admin_password}"
+                )
         camera = session.scalar(
             select(Camera).where(
                 Camera.user_id == admin.user_id, Camera.name == "Entrance"

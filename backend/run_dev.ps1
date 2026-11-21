@@ -45,5 +45,5 @@ Write-Host 'Seeding demo admin/camera/zone...' -ForegroundColor Cyan
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host 'Backend ready at http://localhost:8000 (docs: /docs)' -ForegroundColor Green
-Write-Host 'Login: admin / admin1234' -ForegroundColor Green
+Write-Host 'Login: use the admin password printed by app.db.seed above (or set SEED_ADMIN_PASSWORD).' -ForegroundColor Green
 & $python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000

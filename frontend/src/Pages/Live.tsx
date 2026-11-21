@@ -24,8 +24,9 @@ import {
 import { useAuth } from '../auth/AuthContext';
 import {
   fetchAlerts,
+  fetchStreamToken,
   getApiBaseUrl,
-  getToken,
+  getCachedStreamToken,
   startCamera,
   stopCamera,
   type AlertRecord,
@@ -130,8 +131,8 @@ function formatTime(value: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleTimeString();
 }
 
-function buildMjpegUrl(cameraId: string): string {
-  const token = getToken();
+function buildMjpegUrl(cameraId: string, streamToken?: string): string {
+  const token = streamToken ?? getCachedStreamToken(cameraId);
 
   return `${getApiBaseUrl()}/stream/${encodeURIComponent(cameraId)}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
 }
@@ -145,6 +146,7 @@ function Live() {
   const [secondaryCameraId, setSecondaryCameraId] = useState('');
   const [connected, setConnected] = useState(false);
   const [failedStreams, setFailedStreams] = useState<Record<string, boolean>>({});
+  const [streamTokens, setStreamTokens] = useState<Record<string, string>>({});
   const [liveByCamera, setLiveByCamera] = useState<
     Record<string, LiveSnapshot>
   >({});
@@ -231,12 +233,55 @@ function Live() {
   const feedIds = [selectedCameraId, secondaryCameraId].filter(
     (id, index, ids) => id && ids.indexOf(id) === index,
   );
+  const feedKey = feedIds.join('|');
+
+  useEffect(() => {
+    if (!feedKey) {
+      return;
+    }
+
+    let cancelled = false;
+    const cameraIds = feedKey.split('|');
+
+    const refresh = () => {
+      Promise.all(
+        cameraIds.map(async (cameraId) => {
+          try {
+            return [cameraId, await fetchStreamToken(cameraId, true)] as const;
+          } catch {
+            return null;
+          }
+        }),
+      ).then((results) => {
+        if (cancelled) {
+          return;
+        }
+        setStreamTokens((previous) => {
+          const next = { ...previous };
+          for (const result of results) {
+            if (result) {
+              next[result[0]] = result[1];
+            }
+          }
+          return next;
+        });
+      });
+    };
+
+    refresh();
+    const interval = window.setInterval(refresh, 4 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [feedKey]);
+
   const feeds = feedIds.map((cameraId) => ({
     cameraId,
     name:
       cameras.find((camera) => camera.camera_id === cameraId)?.name ??
       cameraId,
-    url: buildMjpegUrl(cameraId),
+    url: buildMjpegUrl(cameraId, streamTokens[cameraId]),
   }));
 
   useEffect(() => {
@@ -444,12 +489,20 @@ function Live() {
                   [feed.cameraId]: true,
                 }))
               }
-              onRetry={() =>
+              onRetry={() => {
+                fetchStreamToken(feed.cameraId, true)
+                  .then((token) =>
+                    setStreamTokens((previous) => ({
+                      ...previous,
+                      [feed.cameraId]: token,
+                    })),
+                  )
+                  .catch(() => undefined);
                 setFailedStreams((previous) => ({
                   ...previous,
                   [feed.cameraId]: false,
-                }))
-              }
+                }));
+              }}
             />
           ))}
         </div>

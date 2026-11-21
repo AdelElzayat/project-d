@@ -1,0 +1,83 @@
+name: Dependency Audit
+
+on:
+  schedule:
+    # Daily at 03:17 UTC
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-npm-audit:
+    name: npm audit (frontend)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Audit Dependencies
+        run: npm audit --audit-level=high
+        working-directory: frontend
+
+  tests-npm-audit:
+    name: npm audit (tests)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Dependencies
+        run: npm ci
+        working-directory: tests
+
+      - name: Audit Dependencies
+        run: npm audit --audit-level=high
+        working-directory: tests
+
+  backend-pip-audit:
+    name: pip-audit (backend)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Audit Dependencies
+        run: pipx run pip-audit --skip-editable -r requirements.txt
+        working-directory: backend
+
+  cv-worker-pip-audit:
+    name: pip-audit (cv_worker)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Audit Dependencies
+        run: pipx run pip-audit --skip-editable -r requirements.txt
+        working-directory: cv_worker

@@ -9,6 +9,19 @@ Audit context: automated checks were executed on Python 3.13.15 / Node
 24.15.0. The Docker daemon was unavailable in the audit environment, so
 `docker compose config --quiet` (syntax) passed but no container was started.
 
+Week 8 update (2026-11-21): Docker Desktop was started and the live dev stack
+was exercised. Compose services started, migrations reached
+`d3a4b7e9c2f5`, both CV workers connected and streamed ~12 FPS, and
+stream-token-authenticated MJPEG returned valid multipart JPEG frames through
+the backend for both cameras. `GET /status` showed both workers online with
+non-empty FPS/latency metrics, token revocation was enforced on REST, refresh
+and WebSocket auth, and a `pg_dump` / destructive restore round trip succeeded
+with row counts preserved. Evidence: `docs/week8_bug_log.md` and
+`docs/week8_feature_freeze_checklist.md`. The remaining unchecked items below
+(UI-rendered frames, UI event/alert filtering, per-camera WebSocket isolation
+in the browser, System Health page, clean shutdown, realistic-volume retention)
+were not part of that verification and stay PENDING.
+
 ## Automated checks — PASS
 
 | Item | Status | Evidence |
@@ -47,7 +60,8 @@ item before changing its status.
       See runbook section 3.
 - [ ] **PENDING — Database migrations and seed:** backend log shows
       `alembic upgrade head` succeeded; `docker compose exec backend python -m app.db.seed`
-      completes; `admin` / `admin1234` can sign in. See runbook section 3.
+      completes; `admin` can sign in with the configured or generated password
+      documented in `docs/setup.md`. See runbook section 3.
 - [ ] **PENDING — Native worker agent connects:** the agent logs
       `worker:commands` / `worker:status` activity and Redis ping succeeds
       against `redis://localhost:6379/0`. See runbook section 4.
@@ -78,10 +92,13 @@ item before changing its status.
 
 ## Result
 
-- Audit date: Week 6
+- Audit date: Week 6; live-stack addendum: Week 8 (2026-11-21)
 - Automated evidence: as listed above (all PASS)
-- Compose runtime: **not executed — Docker daemon unavailable in the audit
-  environment**
-- Overall MVP verdict: **PENDING** runtime verification. Do not record PASS
-  until every runtime item above has evidence.
-- Owners for remaining work: see `docs/week6_bug_log.md`.
+- Compose runtime: **PARTIALLY VERIFIED** — original Week 6 audit had no
+  daemon; Week 8 later ran the live stack and verified services, migrations,
+  both workers, MJPEG frames, status metrics, security revocation and backup/
+  restore (see the Week 8 update above).
+- Overall MVP verdict: **PENDING** only for the remaining UI/runtime items
+  explicitly listed above; those require a browser session and owner sign-off.
+- Owners for remaining work: see `docs/week6_bug_log.md` and
+  `docs/week8_feature_freeze_checklist.md`.

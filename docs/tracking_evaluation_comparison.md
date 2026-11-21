@@ -49,9 +49,24 @@ Notes:
 
 ## Speed against known reference speed
 
-- Speed-against-known-reference testing was **not performed** because speed estimation is not implemented in the codebase.
-- `docs/week5_speed_calibration.md` defines a calibration/known-speed validation method (reference-point convention, homography/scale, windowed speed, and a known-speed check with <=10% relative / <=1.5 km/h targets), but no speed estimation implementation or known-reference-speed test harness was found in `cvcore/`, `cv_worker/`, or `contracts/`.
-- Without an implemented speed estimator and a known reference speed/measurement setup for the clips, no reference-speed comparison can be recorded.
+- Speed estimation **is implemented** in this codebase. `cv_worker/speed_calibration.py`
+  provides `SpeedEstimator`, `SpeedCalibration`, and `load_calibration()`; the
+  implementation was added in commit `9f11dfb` on 2026-11-20, before this record
+  was written. `cv_worker/worker.py` constructs the estimator when
+  `--speed-calibration` is supplied (lines 32 and 234-238) and updates it per
+  frame (lines 440-446).
+- `docs/week5_speed_calibration.md` defines the validation method: bottom-centre
+  reference point, homography/scale mapping to the ground plane, a five-sample
+  window, and known-speed targets of <=10% relative and <=1.5 km/h absolute.
+- A known-reference-speed check now exists at
+  `cv_worker/test_speed_reference.py`. It replays synthetic straight-line motion
+  at 5, 20, 45, and 60 km/h through the real `SpeedEstimator` and asserts that
+  the reported real-world speed meets both tolerances. Supporting coverage is
+  in `cv_worker/test_speed_calibration.py`.
+- Real-clip speed validation is still unavailable: no per-clip homography,
+  reference measurements, or known ground-truth speeds exist for `sample.mp4`
+  or `sample2.mp4`. No real-clip speed figure is reported. The blocker is
+  missing calibration/reference data, **not** a missing implementation.
 
 ## Limitations and blockers
 
@@ -59,5 +74,5 @@ Notes:
 - `sample.mp4` has no MOT ground truth in `cv_worker/annotations`, preventing ID-switch/IDF1/MOTA evaluation on that clip.
 - TrackEval is not installed/configured in this environment, so MOTA (and TrackEval-native IDF1/HOTA/etc.) could not be run cleanly.
 - Ultralytics tracker runs used Ultralytics default tracker configs; custom ByteTrack uses project defaults/tuning. Comparisons across different tracker implementations/configs should be interpreted cautiously.
-- Speed validation against a known reference speed is blocked by missing speed-estimation implementation and missing known-speed reference data for available clips.
+- Speed validation against a known reference speed is covered by deterministic synthetic-reference tests (`cv_worker/test_speed_reference.py`); real-clip validation remains blocked by missing per-clip calibration/reference data.
 - Additional independent annotated clips (`video 2.mp4`, `video 3.mp4`) remain planned/not annotated per `docs/week4_clip_manifest.csv` and `docs/week5_evaluation_annotation.md`.

@@ -81,9 +81,10 @@ services:
       - REDIS_URL=${REDIS_URL}
       - CREDENTIAL_KEY=${CREDENTIAL_KEY}
       - SECRET_KEY=${SECRET_KEY}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
       - SNAPSHOT_ROOT=/app/cv_worker/outputs/snapshots
       - WORKER_STATUS_CHANNEL=${WORKER_STATUS_CHANNEL:-worker:status}
-      - SEED_ADMIN_PASSWORD=${SEED_ADMIN_PASSWORD:-admin1234}
+      - SEED_ADMIN_PASSWORD=${SEED_ADMIN_PASSWORD:-}
     volumes:
       - ./backend:/app/backend
       - ./contracts:/app/contracts
@@ -179,7 +180,7 @@ services:
       - ENVIRONMENT=production
       - SNAPSHOT_ROOT=/app/cv_worker/outputs/snapshots
       - WORKER_STATUS_CHANNEL=${WORKER_STATUS_CHANNEL:-worker:status}
-      - SEED_ADMIN_PASSWORD=${SEED_ADMIN_PASSWORD:-admin1234}
+      - SEED_ADMIN_PASSWORD=${SEED_ADMIN_PASSWORD:-}
     depends_on:
       postgres:
         condition: service_healthy

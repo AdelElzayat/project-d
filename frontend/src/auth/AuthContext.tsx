@@ -11,6 +11,7 @@ import {
   fetchCurrentUser,
   hasSession,
   login as apiLogin,
+  logout as apiLogout,
   NetworkError,
   onUnauthorized,
   storeTokens,
@@ -112,6 +113,7 @@ export function AuthProvider({
   }
 
   function logout() {
+    void apiLogout();
     clearTokens();
     localStorage.removeItem('visionops-auth');
     setRole(null);

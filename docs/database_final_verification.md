@@ -6,7 +6,8 @@
 - Code state: commit `29ee26e` (`feat(backend): add multi-worker controls, camera filters, and freeze record`)
 - Owner: Omar Attaa (database track, per `README.md`); report chapter Backend/Database in `docs/report_notes_template.md`.
 - Method: a deterministic two-camera dataset is created in an isolated in-memory SQLite database through the committed SQLAlchemy models, then exercised with the real backend repository functions and retention service in `scripts/verify_database_report.py`. No application code, migration, or API contract was changed.
-- Environment: the Docker daemon was unavailable. `docker compose config --quiet` returned exit code 0 (syntax only), but no container was started. Backup and restore commands below are therefore documented, not executed. Live Compose/runtime items in `docs/week6_mvp_checklist.md` remain PENDING.
+- Environment at the time of this record: the Docker daemon was unavailable. `docker compose config --quiet` returned exit code 0 (syntax only), but no container was started. Backup and restore commands below were therefore documented, not executed.
+- Later update (2026-11-21, Week 8): Docker Desktop was started and the documented backup/restore procedure was executed successfully against the running dev database. `pg_dump -Fc` produced a readable archive (83 TOC entries); a destructive drop/recreate/`pg_restore` succeeded; Alembic reported `d3a4b7e9c2f5 (head)`; post-restore counts were 42 events, 1 camera, 1 zone; and `GET /health` returned `ok`. See `docs/week8_bug_log.md`.
 
 ## Multi-camera data verification
 
@@ -27,7 +28,7 @@ Checks executed against the real backend query functions:
 | cam-entrance | 5 | 1 | 1 | 1 | PASS |
 | cam-yard | 4 | 1 | 1 | 1 | PASS |
 
-Verdict: **PASS** for stored-data isolation and camera-scoped aggregation. The API-level filters and batch worker controls are covered separately by `backend/tests/test_multi_worker_api.py` (`test_camera_filters_apply_to_camera_scoped_lists`, batch start/stop and status filtering), which was re-run here. This does not re-run the live worker, MJPEG, WebSocket, or UI checks that are still PENDING in `docs/week6_mvp_checklist.md`.
+Verdict: **PASS** for stored-data isolation and camera-scoped aggregation. The API-level filters and batch worker controls are covered separately by `backend/tests/test_multi_worker_api.py` (`test_camera_filters_apply_to_camera_scoped_lists`, batch start/stop and status filtering), which was re-run here. Live worker, MJPEG and WebSocket checks were added later in Week 8; see `docs/week8_bug_log.md`. UI checks remain PENDING in `docs/week6_mvp_checklist.md`.
 
 ## Backup and restore
 
@@ -131,6 +132,6 @@ The script exits non-zero if any check fails, so the exported tables are the ver
 
 ## Limitations
 
-- Docker daemon unavailable: backup/restore commands and live Postgres retention execution were not run.
-- Live multi-camera runtime checks (worker start, MJPEG, live frames, WebSocket isolation, clean stop) remain PENDING in `docs/week6_mvp_checklist.md`.
+- At the original verification time the Docker daemon was unavailable: backup/restore commands and live Postgres retention execution were not run. The backup/restore commands were executed successfully in the later Week 8 live-stack pass.
+- Week 8 verified live worker startup, MJPEG frames status metrics and auth revocation; UI-driven frames, per-camera WebSocket isolation in the browser, clean stop and realistic-volume retention remain PENDING in `docs/week6_mvp_checklist.md`.
 - Snapshot-file backup is out of scope for a database dump and remains with the CV/DevOps owners.

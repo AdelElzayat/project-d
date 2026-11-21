@@ -59,10 +59,11 @@ starting uvicorn. Seed the demo data once if the database is fresh:
 docker compose exec backend python -m app.db.seed
 ```
 
-Seeded login: `admin` / `admin1234`. The seeded `Entrance` camera uses a
-placeholder `rtsp://example.local/entrance`; replace it with a reachable
-source (a local clip path or RTSP URL) through the Cameras page or API before
-expecting frames.
+Seeded login: username `admin`, with the password set by `SEED_ADMIN_PASSWORD`
+or the random value printed by `app.db.seed` (see `docs/setup.md` to reset it
+if lost). The seeded `Entrance` camera uses a placeholder
+`rtsp://example.local/entrance`; replace it with a reachable source (a local
+clip path or RTSP URL) through the Cameras page or API before expecting frames.
 
 ## 4. Start the native CV worker agent
 
@@ -85,7 +86,8 @@ Use `Ctrl+C` to stop it cleanly.
 
 ## 5. Start and check a camera stream
 
-1. Sign in at `http://localhost:5173` with `admin` / `admin1234`.
+1. Sign in at `http://localhost:5173` with `admin` and the current seeded or
+   reset password (see `docs/setup.md`).
 2. Open **Live Monitor**, select the camera, and click **Start** (the admin
    role is required). The start request now includes the camera's stored
    `stream_url`.
@@ -149,4 +151,7 @@ docker compose down          # add -v only if you intentionally want to wipe the
 
 These checks passed during the Week 6 audit; the Compose runtime and stream
 checks above were not executed there because the Docker daemon was
-unavailable.
+unavailable. Docker Desktop was started for the Week 8 final verification:
+services, migrations, both workers, MJPEG frames, auth revocation and
+backup/restore were exercised live (evidence in `docs/week8_bug_log.md`). UI-
+driven checks and clean shutdown still require a browser/owner session.

@@ -67,6 +67,7 @@ export function storeTokens(tokens: TokenResponse): void {
 export function clearTokens(): void {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);
+  clearStreamTokens();
 }
 
 export function hasSession(): boolean {
@@ -199,6 +200,67 @@ export async function authorizedFetch(
   }
 
   return response;
+}
+
+type StreamTokenResponse = {
+  token: string;
+  token_type: string;
+  expires_in: number;
+};
+
+const streamTokenCache = new Map<string, { token: string; expiresAt: number }>();
+
+export function clearStreamTokens(): void {
+  streamTokenCache.clear();
+}
+
+export function getCachedStreamToken(cameraId: string): string | null {
+  const cached = streamTokenCache.get(cameraId);
+  return cached && cached.expiresAt > Date.now() ? cached.token : null;
+}
+
+/** Fetch a short-lived, camera-scoped credential for an MJPEG <img> URL. */
+export async function fetchStreamToken(
+  cameraId: string,
+  force = false,
+): Promise<string> {
+  const cached = streamTokenCache.get(cameraId);
+  if (!force && cached && cached.expiresAt > Date.now() + 30_000) {
+    return cached.token;
+  }
+
+  const response = await authorizedFetch(
+    `/stream/${encodeURIComponent(cameraId)}/token`,
+  );
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  const body = (await response.json()) as StreamTokenResponse;
+  const lifetime = Math.max(0, body.expires_in - 15);
+  streamTokenCache.set(cameraId, {
+    token: body.token,
+    expiresAt: Date.now() + lifetime * 1000,
+  });
+  return body.token;
+}
+
+/** Revoke the server-side session before clearing local credentials. */
+export async function logout(): Promise<void> {
+  const token = getToken();
+  clearStreamTokens();
+  if (!token) {
+    return;
+  }
+
+  try {
+    await fetch(`${getApiBaseUrl()}/auth/logout`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    // A local logout must still complete when the API is unreachable.
+  }
 }
 
 export async function login(

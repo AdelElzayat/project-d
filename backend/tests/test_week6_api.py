@@ -10,13 +10,13 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from starlette.websockets import WebSocketDisconnect
 
-from app.api import stream as stream_api
 from app.api.auth import _create_access_token, _create_refresh_token, get_current_user
 from app.db.base import Base
 from app.db.models.user import User
 from app.db.session import get_db
 from app.main import app
 from app.services import worker_agent
+from app.services.stream_tokens import create_stream_token
 
 
 @pytest.fixture
@@ -32,6 +32,18 @@ def client():
     def override_get_db():
         with factory() as session:
             yield session
+
+    with factory() as session:
+        session.add(
+            User(
+                user_id="user-1",
+                username="tester",
+                email="tester@example.com",
+                password_hash="hashed",
+                role="admin",
+            )
+        )
+        session.commit()
 
     user = MagicMock()
     user.user_id = "user-1"
@@ -136,12 +148,10 @@ def test_stream_returns_404_when_worker_has_no_stream(client, monkeypatch):
     async def no_stream(camera_id):
         return None
 
-    user = MagicMock()
-    user.role = "admin"
     monkeypatch.setattr(worker_agent, "get_stream_url", no_stream)
-    monkeypatch.setattr(stream_api, "get_current_user", lambda db, token: user)
+    stream_token, _ = create_stream_token("user-1", "cam-01")
 
-    response = client.get("/stream/cam-01", params={"token": "token"})
+    response = client.get("/stream/cam-01", params={"token": stream_token})
     assert response.status_code == 404
 
 

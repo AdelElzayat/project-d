@@ -14,6 +14,7 @@ from app.api.auth import SessionDep, _decode_token
 from app.db.models.user import User
 from app.schemas.ws_messages import ClientAction, ClientMessage, ServerMessage
 from app.services.event_broadcaster import manager
+from app.services.token_revocation import is_revoked
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +66,9 @@ async def websocket_gateway(
         return
     if payload.get("type") != "access" or not payload.get("sub"):
         await websocket.close(code=4401, reason="Invalid access token")
+        return
+    if is_revoked(payload):
+        await websocket.close(code=4401, reason="Token has been revoked")
         return
     user = _db_user(db, str(payload["sub"]))
     if user is None:

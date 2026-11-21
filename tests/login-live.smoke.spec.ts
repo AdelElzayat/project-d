@@ -108,6 +108,7 @@ test('logs in and opens the live page', async ({ page }) => {
 
   await page.goto('/login');
   await page.getByLabel('Username').fill('admin');
+  // Mocked login only; the real dev seed password is random (docs/setup.md).
   await page.locator('#password').fill('admin1234');
   await page.getByRole('button', { name: 'Sign in' }).click();
 

@@ -270,13 +270,25 @@ Live smoke checks once the stack is up:
 
 ```powershell
 Invoke-RestMethod http://localhost:8000/health
-Invoke-RestMethod -Uri http://localhost:8000/auth/login -Method Post -ContentType application/json -Body '{"username":"admin","password":"admin1234"}'
+$password = 'YOUR_LOCAL_ADMIN_PASSWORD'
+Invoke-RestMethod -Uri http://localhost:8000/auth/login -Method Post -ContentType application/json -Body ("{`"username`":`"admin`",`"password`":`"$password`"}")
 Invoke-WebRequest http://localhost:5173 | Select-Object -ExpandProperty StatusCode
 ```
 
-The seeded account is `admin` / `admin1234`. The seeded `Entrance` camera has
-a placeholder `rtsp://example.local/entrance` URL; replace it with a real
-reachable source before expecting frames from a worker.
+Development no longer ships a fixed admin password. Set `SEED_ADMIN_PASSWORD`
+to a strong value in `.env` before the first seed, or leave it unset and read
+the randomly generated password printed once by `app.db.seed` in the backend
+logs. If the database already exists and the password was lost or rotated,
+reset it inside the backend container and use the same value for `$password`
+above:
+
+```powershell
+docker compose --profile dev exec -T backend python -c "from argon2 import PasswordHasher; from sqlalchemy import select; from sqlalchemy.orm import Session; from app.db.session import get_engine; from app.db.models.user import User; db=Session(get_engine()); u=db.scalar(select(User).where(User.username=='admin')); u.password_hash=PasswordHasher().hash('YOUR_NEW_PASSWORD'); db.commit(); db.close(); print('PASSWORD_RESET')"
+```
+
+The seeded `Entrance` camera has a placeholder
+`rtsp://example.local/entrance` URL; replace it with a real reachable source
+before expecting frames from a worker.
 
 `npm run lint` (not `npx tsc --noEmit`) is the frontend type check: the root
 `tsconfig.json` is a solution file and checks no source files.
@@ -303,7 +315,8 @@ to pass, and confirm both demo workers are online:
 docker compose --profile dev up --build -d
 docker compose --profile dev ps
 Invoke-RestMethod http://localhost:8000/health
-$token = (Invoke-RestMethod -Uri http://localhost:8000/auth/login -Method Post -ContentType application/json -Body '{"username":"admin","password":"admin1234"}').access_token
+$password = $env:SEED_ADMIN_PASSWORD
+$token = (Invoke-RestMethod -Uri http://localhost:8000/auth/login -Method Post -ContentType application/json -Body ("{`"username`":`"admin`",`"password`":`"$password`"}")).access_token
 Invoke-RestMethod -Uri http://localhost:8000/status -Headers @{ Authorization = "Bearer $token" }
 ```
 
@@ -343,10 +356,14 @@ The Week 8 System Health and Compose integration added these checks:
 | Compose syntax (repo root) | `docker compose --profile dev config --quiet`; `docker compose --profile production config --quiet` | exit code 0 for both profiles |
 | Frontend (`frontend/`) | `npm run lint`; `npm run build`; `npx vitest run` | clean; build succeeded with the pre-existing chunk-size warning; **7 passed** files, **23 passed** tests |
 
-The Docker CLI is installed, but the Docker daemon was not running in the
-verification environment, so no container was started and the live two-worker
-stream was not exercised there. Run the clean-machine steps above on a host
-with Docker Desktop running to complete that runtime check.
+Docker Desktop was started for the final verification. The full dev stack ran
+against PostgreSQL at Alembic head `d3a4b7e9c2f5`; both CV workers came online
+at ~12 FPS for `camera_1` and `camera_2`, and token-authenticated MJPEG streams
+were relayed through the backend with valid JPEG frames. Server-side token
+revocation was confirmed for REST, refresh, and WebSocket auth. A logical
+`pg_dump` / destructive restore round trip also succeeded. See
+`docs/week8_bug_log.md` and `docs/week8_feature_freeze_checklist.md` for the
+exact evidence.
 
 ## Troubleshooting
 

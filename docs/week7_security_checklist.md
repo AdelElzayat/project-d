@@ -53,7 +53,7 @@ passed and `npm run test` → 5 passed (`frontend/`).
 | Stream URLs mask embedded userinfo | **PASS** | `test_stream_url_credentials_are_masked_without_mutating_storage` |
 | Token is not placed in the MJPEG URL | **GAP** | Open W6-010: `frontend/src/Pages/Live.tsx` still uses `/stream/<id>?token=...`; `/stream` accepts that query parameter. Userinfo masking is already fixed. Owners: Mohammed Samir (security), Adel Elzayat (backend), Adel Hagag (frontend). No code changed here. |
 | Local secrets stay out of Git | **PASS** | `.gitignore` ignores `.env` and `.env.*` (except `.env.example`); `git ls-files` lists only `.env.example` |
-| Seeded credentials are not production credentials | **GAP** | `backend/app/db/seed.py` creates `admin` / `admin1234` (documented in `docs/setup.md`). Rotation before deployment is an owner decision; no code changed here. |
+| Seeded credentials are not production credentials | **Fixed in W8** | The fixed `admin1234` seed was replaced with a generated random password; placeholder values are rejected outside development. See the Week 8 resolution section below and `docs/setup.md`. |
 
 ## 4. Automated coverage and CI
 
@@ -65,13 +65,32 @@ passed and `npm run test` → 5 passed (`frontend/`).
 | Dependency vulnerability scanning | **GAP** | No `pip-audit`, `npm audit`, or Dependabot configuration in `.github/workflows/` or `.github/`. Recommended: DevOps adds a scheduled scan. No pipeline changed here. |
 | Live-stack security checks (TLS, proxy headers, real Postgres/Redis) | **PENDING** | Requires Docker Desktop and deployed configuration; no runtime item is marked PASS without evidence |
 
+## Week 8 resolution (2026-11-21)
+
+The findings listed above were implemented and verified in Week 8:
+
+- Server-side JTI revocation on logout, enforced by REST, refresh and WebSocket
+  auth (`backend/app/services/token_revocation.py`).
+- MJPEG access uses short-lived camera-scoped stream tokens instead of an
+  access JWT in the query string (`backend/app/services/stream_tokens.py`).
+- The fixed `admin1234` development seed was replaced with a generated random
+  password; placeholder secrets are rejected outside development.
+- Scheduled `npm audit` / `pip-audit` workflow and Dependabot were added;
+  frontend and E2E npm audits report 0 advisories.
+- Live Postgres-backed stack checks for login, stream-token issue, JWT-in-query
+  rejection, logout, REST/refresh/WebSocket revocation, two-worker MJPEG frames
+  and backup/restore are recorded in `docs/week8_bug_log.md`.
+
+TLS and reverse-proxy header hardening remain deployment-owner items.
+
 ## Result
 
-- Automated checks: all PASS as listed above (120 backend, 5 frontend tests).
-- Findings requiring owner action: W6-009 (token revocation on `/ws`), W6-010
-  (JWT in stream query string), placeholder `SECRET_KEY`, seeded admin
-  password, untested `AdminRoute`, missing dependency scanning.
-- None of these findings were modified in this task; they are recorded here
-  with owners/recommendations so they can be triaged separately.
-- Overall: role/permission enforcement and frontend component testing are
-  verified; runtime/deployment hardening remains PENDING.
+- Automated checks: all PASS as listed above (Week 7 baseline: 120 backend,
+  5 frontend tests). Final post-fix counts are in
+  `docs/week8_feature_freeze_checklist.md`.
+- The findings that required owner action were implemented in Week 8: session
+  revocation, stream-token scoping, secret validation, random dev admin seed,
+  and scheduled dependency scanning.
+- Overall: role/permission enforcement, frontend component testing and the
+  Week 8 live-stack security checks are verified. TLS and reverse-proxy header
+  hardening remain deployment-owner items.
