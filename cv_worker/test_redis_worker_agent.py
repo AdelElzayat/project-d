@@ -122,6 +122,26 @@ def test_start_assigns_different_ports_per_camera(tmp_path):
     assert first_port != second_port
 
 
+def test_two_camera_instances_have_independent_registry_and_status(tmp_path):
+    agent, redis, _ = make_agent(tmp_path)
+    agent.handle_command({"action": "start", "camera_id": "camera-1", "source": "one.mp4"})
+    agent.handle_command({"action": "start", "camera_id": "camera-2", "source": "two.mp4"})
+
+    assert set(agent.workers) == {"camera-1", "camera-2"}
+    assert "worker:running:camera-1" in redis.values
+    assert "worker:running:camera-2" in redis.values
+
+    agent.handle_command({"action": "status"})
+    status = redis.messages[-1][1]
+    assert status["status"] == "running_cameras"
+    assert {entry["camera_id"] for entry in status["cameras"]} == {
+        "camera-1",
+        "camera-2",
+    }
+    ports = [entry["port"] for entry in status["cameras"]]
+    assert len(set(ports)) == 2
+
+
 def test_start_requires_camera_and_source(tmp_path):
     agent, _, _ = make_agent(tmp_path)
     try:

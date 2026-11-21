@@ -1,0 +1,4 @@
+timestamp,model,device,confidence,clip,clip_role,annotated_frames,ground_truth_boxes,predicted_boxes,true_positives,false_positives,precision,recall,ap_person,ap_car,map_50,avg_fps,latency_mean_ms,latency_median_ms,latency_p95_ms,annotation_frames_missing,iou_threshold
+2026-11-21T01:30:50.192368+00:00,yolov8n.pt,cuda:0,0.25,video-sample,demo_tuning,257,330,279,212,67,0.7599,0.6424,0.6608,0.3934,0.5271,54.99,18.18,17.61,24.57,0,0.5
+2026-11-21T01:30:55.145895+00:00,yolov8s.pt,cuda:0,0.25,video-sample,demo_tuning,257,330,294,217,77,0.7381,0.6576,0.7035,0.3862,0.5449,55.29,18.08,17.05,24.21,0,0.5
+2026-11-21T01:31:01.255699+00:00,yolov8m.pt,cuda:0,0.25,video-sample,demo_tuning,257,330,327,238,89,0.7278,0.7212,0.6992,0.5598,0.6295,45.45,22.0,21.62,25.32,0,0.5
