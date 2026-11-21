@@ -410,127 +410,129 @@ function Live() {
         </div>
       </Card>
 
-      <div className="stats-grid">
-        <StatCard
-          label="Persons"
-          value={snapshot.counts.persons}
-          hint="Detected people"
-          icon={<Users size={19} />}
-        />
-
-        <StatCard
-          label="Vehicles"
-          value={snapshot.counts.vehicles}
-          hint="Detected vehicles"
-          icon={<Car size={19} />}
-          tone="cyan"
-        />
-
-        <StatCard
-          label="Active Tracks"
-          value={snapshot.counts.tracks}
-          hint="Currently tracked"
-          icon={<Activity size={19} />}
-          tone="violet"
-        />
-
-        <StatCard
-          label="Events"
-          value={snapshot.counts.events}
-          hint="Session events"
-          icon={<BellRing size={19} />}
-          tone="orange"
-        />
-      </div>
-
-      <div className="grid-2">
-        <Card
-          title="Class counts"
-          meta={`${classCounts.length} classes`}
-          flush
-        >
-          {classCounts.length === 0 ? (
-            <EmptyState
-              title="No active detections"
-              text="Object classes appear here while the worker is running."
-            />
-          ) : (
-            <div className="list">
-              {classCounts.map(([className, count]) => (
-                <div
-                  className="list-row"
-                  key={className}
-                >
-                  <div className="list-main">
-                    <span className="list-title">{className}</span>
-                  </div>
-                  <span className="list-value">{count}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        <Card
-          title="Active alerts"
-          actions={
-            <Link
-              className="text-link"
-              to="/alerts"
-            >
-              View all
-            </Link>
-          }
-          flush
-        >
-          {cameraAlerts.length === 0 ? (
-            <EmptyState
-              title="No active alerts"
-              text="Alerts for this camera are shown here in real time."
-            />
-          ) : (
-            <div className="list">
-              {cameraAlerts.map((alert) => (
-                <div
-                  className="list-row"
-                  key={alert.alert_id}
-                >
-                  <div className="list-main">
-                    <span className="list-title">{alert.title}</span>
-                    <span className="list-sub">{alert.description}</span>
-                    <span className="list-sub">
-                      {formatTime(alert.triggered_at)}
-                    </span>
-                  </div>
-                  <span className={`alert-dot ${alert.severity}`} />
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-      </div>
-
-      <Card
-        title="Active Tracks"
-        meta={`${snapshot.tracks.length} tracks`}
-        flush
-      >
-        {snapshot.tracks.length === 0 ? (
-          <EmptyState
-            title="No active tracks"
-            text="Tracks appear here while the worker is running."
+      <div className="live-sections">
+        <div className="stats-grid">
+          <StatCard
+            label="Persons"
+            value={snapshot.counts.persons}
+            hint="Detected people"
+            icon={<Users size={19} />}
           />
-        ) : (
-          <div className="list">
-            {snapshot.tracks.map((track) => (
-              <TrackRow
-                key={track.id}
-                track={track}
+
+          <StatCard
+            label="Vehicles"
+            value={snapshot.counts.vehicles}
+            hint="Detected vehicles"
+            icon={<Car size={19} />}
+            tone="cyan"
+          />
+
+          <StatCard
+            label="Active Tracks"
+            value={snapshot.counts.tracks}
+            hint="Currently tracked"
+            icon={<Activity size={19} />}
+            tone="violet"
+          />
+
+          <StatCard
+            label="Events"
+            value={snapshot.counts.events}
+            hint="Session events"
+            icon={<BellRing size={19} />}
+            tone="orange"
+          />
+        </div>
+
+        <div className="grid-2">
+          <Card
+            title="Class counts"
+            meta={`${classCounts.length} classes`}
+            flush
+          >
+            {classCounts.length === 0 ? (
+              <EmptyState
+                title="No active detections"
+                text="Object classes appear here while the worker is running."
               />
-            ))}
-          </div>
-        )}
-      </Card>
+            ) : (
+              <div className="list">
+                {classCounts.map(([className, count]) => (
+                  <div
+                    className="list-row"
+                    key={className}
+                  >
+                    <div className="list-main">
+                      <span className="list-title">{className}</span>
+                    </div>
+                    <span className="list-value">{count}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card
+            title="Active alerts"
+            actions={
+              <Link
+                className="text-link"
+                to="/alerts"
+              >
+                View all
+              </Link>
+            }
+            flush
+          >
+            {cameraAlerts.length === 0 ? (
+              <EmptyState
+                title="No active alerts"
+                text="Alerts for this camera are shown here in real time."
+              />
+            ) : (
+              <div className="list">
+                {cameraAlerts.map((alert) => (
+                  <div
+                    className="list-row"
+                    key={alert.alert_id}
+                  >
+                    <div className="list-main">
+                      <span className="list-title">{alert.title}</span>
+                      <span className="list-sub">{alert.description}</span>
+                      <span className="list-sub">
+                        {formatTime(alert.triggered_at)}
+                      </span>
+                    </div>
+                    <span className={`alert-dot ${alert.severity}`} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+
+        <Card
+          title="Active Tracks"
+          meta={`${snapshot.tracks.length} tracks`}
+          flush
+        >
+          {snapshot.tracks.length === 0 ? (
+            <EmptyState
+              title="No active tracks"
+              text="Tracks appear here while the worker is running."
+            />
+          ) : (
+            <div className="list">
+              {snapshot.tracks.map((track) => (
+                <TrackRow
+                  key={track.id}
+                  track={track}
+                />
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }
