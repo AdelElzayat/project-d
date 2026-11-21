@@ -4,6 +4,7 @@ numpy==2.5.3
 pydantic==2.13.5
 redis==8.1.0
 shapely==2.2.0
+ultralytics==8.4.174
 -e ../contracts
 ruff==0.16.10
 pytest==9.1.1

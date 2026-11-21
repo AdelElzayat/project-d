@@ -65,14 +65,14 @@ def test_login_is_rate_limited(mock_db):
     assert "Rate limit exceeded" in response.json()["error"]
 
 
-def test_refresh_with_invalid_token():
+def test_refresh_with_invalid_token(mock_db):
     response = client.post("/auth/refresh", json={"refresh_token": "fake_token_123"})
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Invalid or expired refresh token"
 
 
-def test_refresh_with_access_token():
+def test_refresh_with_access_token(mock_db):
     access_token = _create_access_token("user123", "admin")
 
     response = client.post("/auth/refresh", json={"refresh_token": access_token})

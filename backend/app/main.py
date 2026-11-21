@@ -113,19 +113,23 @@ async def lifespan(app: FastAPI):
     await status_subscriber.start()
     app.state.redis_subscriber = subscriber
     app.state.worker_status_subscriber = status_subscriber
+    # Fake/test subscribers may not expose is_running; assume a subscriber
+    # that started successfully is active unless it explicitly says otherwise.
+    subscriber_running = getattr(subscriber, "is_running", True)
+    status_subscriber_running = getattr(status_subscriber, "is_running", True)
     forwarder = (
         asyncio.create_task(_forward_redis_messages(subscriber))
-        if subscriber.is_running
+        if subscriber_running
         else None
     )
     status_forwarder = (
         asyncio.create_task(_forward_worker_status(status_subscriber))
-        if status_subscriber.is_running
+        if status_subscriber_running
         else None
     )
     status_requester = (
         asyncio.create_task(_request_worker_status_periodically())
-        if status_subscriber.is_running
+        if status_subscriber_running
         else None
     )
     aggregation_task = (
