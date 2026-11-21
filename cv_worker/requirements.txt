@@ -4,7 +4,7 @@ pydantic==2.13.5
 redis==8.1.0
 pytest==9.1.1
 ruff==0.16.10
-torch==2.14.1
+torch==2.15.0
 torchvision==0.29.1
 ultralytics==8.4.174
 lap==0.5.13
