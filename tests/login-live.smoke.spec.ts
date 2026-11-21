@@ -116,7 +116,7 @@ test('logs in and opens the live page', async ({ page }) => {
 
   await expect(page).toHaveURL(/\/live$/);
   await expect(page.getByRole('heading', { name: 'Live Monitoring' })).toBeVisible();
-  await expect(page.getByLabel('Camera')).toBeVisible();
+  await expect(page.getByLabel('Camera', { exact: true })).toBeVisible();
 
   await page.getByRole('link', { name: 'Overview' }).click();
 
