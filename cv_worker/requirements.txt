@@ -7,7 +7,7 @@ ruff==0.16.10
 torch==2.14.1
 torchvision==0.29.1
 ultralytics==8.4.174
-lap==0.5.13
+lap==0.5.14
 shapely==2.2.0
 -e ../contracts
 -e ../cvcore
