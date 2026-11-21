@@ -1,0 +1,9 @@
+check,before,after,expected_after,status
+events_cam-entrance,5,4,4,PASS
+events_cam-yard,4,3,3,PASS
+events_total,9,7,7,PASS
+snapshot_paths,2,1,1,PASS
+snapshot_files,6,3,3,PASS
+events_deleted,0,2,2,PASS
+snapshots_deleted,0,1,1,PASS
+files_deleted,0,3,3,PASS

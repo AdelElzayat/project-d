@@ -1,0 +1,10 @@
+event_id,camera_id,timestamp,event_type,zone_id,class_id
+ev-entrance-entry,cam-entrance,2026-11-21T08:05:00+00:00,entered_zone,zone-entrance-east,0
+ev-entrance-exit,cam-entrance,2026-11-21T08:15:00+00:00,exited_zone,zone-entrance-east,0
+ev-entrance-count,cam-entrance,2026-11-21T09:05:00+00:00,count_increment,zone-entrance-east,0
+ev-entrance-dwell,cam-entrance,2026-11-20T16:30:00+00:00,dwell_ended,zone-entrance-east,2
+ev-entrance-expired,cam-entrance,2026-10-01T10:00:00+00:00,entered_zone,zone-entrance-east,2
+ev-yard-entry,cam-yard,2026-11-21T10:05:00+00:00,entered_zone,zone-yard-north,2
+ev-yard-exit,cam-yard,2026-11-21T10:25:00+00:00,exited_zone,zone-yard-north,2
+ev-yard-count,cam-yard,2026-11-21T11:05:00+00:00,count_increment,zone-yard-north,2
+ev-yard-expired,cam-yard,2026-11-20T08:00:00+00:00,dwell_ended,zone-yard-north,2
