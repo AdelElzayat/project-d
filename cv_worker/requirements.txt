@@ -6,7 +6,7 @@ pytest==9.1.1
 ruff==0.16.10
 torch==2.14.1
 torchvision==0.29.1
-ultralytics==8.4.174
+ultralytics==8.4.215
 lap==0.5.13
 shapely==2.2.0
 -e ../contracts
