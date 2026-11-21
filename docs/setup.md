@@ -160,21 +160,25 @@ applies. Stop the agent with `Ctrl+C`.
 ### Whole stack with Docker Compose
 
 ```powershell
-# From the repository root
-docker compose up --build
-# or, for the MVP services only:
-docker compose up --build -d postgres redis backend frontend
-docker compose ps
-docker compose logs -f backend
-docker compose down
+# From the repository root — development services (frontend on :5173)
+docker compose --profile dev up --build
+# Production services (nginx on :80, frontend/backend on internal ports)
+docker compose --profile production up --build -d
+docker compose --profile dev ps
+docker compose --profile dev logs -f backend
+docker compose --profile dev down
 ```
 
-Compose reads the root `.env` and starts Postgres, Redis, the backend, the
-frontend, and an idle `cvcore` placeholder container. It does **not** run the
-CV worker agent or worker processes: run the native agent in a separate
-terminal as shown above. The backend container has
+Compose reads the root `.env`. The `dev` profile starts Postgres, Redis, the
+backend, the frontend (Vite on port 5173), and an idle `cvcore` placeholder
+container. The `production` profile starts the nginx proxy, production frontend
+image, backend, Postgres, and Redis; development-only services are excluded.
+Neither profile runs the CV worker agent or worker processes: run the native
+agent in a separate terminal as shown above. The backend container has
 `extra_hosts: ["host.docker.internal:host-gateway"]` for the worker's MJPEG
-stream.
+stream and mounts `./cv_worker/outputs/snapshots` read-only so event snapshots
+can be served through `GET /events/{event_id}/snapshot`. Production requires
+non-default `SECRET_KEY` and `SEED_ADMIN_PASSWORD` values.
 
 ## 5. Verify your setup
 
@@ -201,7 +205,8 @@ npx vitest run
 npx playwright test
 
 # Compose file syntax only (Docker daemon not required)
-docker compose config --quiet
+docker compose --profile dev config --quiet
+docker compose --profile production config --quiet
 ```
 
 Live smoke checks once the stack is up:

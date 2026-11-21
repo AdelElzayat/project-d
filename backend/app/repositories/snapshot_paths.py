@@ -24,7 +24,9 @@ def list_snapshot_paths_for_events(
     if not event_ids:
         return {}
     rows = db.scalars(
-        select(SnapshotPath).where(SnapshotPath.event_id.in_(event_ids))
+        select(SnapshotPath)
+        .where(SnapshotPath.event_id.in_(event_ids))
+        .order_by(SnapshotPath.created_at.desc(), SnapshotPath.snapshot_id)
     ).all()
     return {
         row.event_id: row.path for row in rows if row.event_id is not None

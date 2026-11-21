@@ -44,10 +44,9 @@ async def start_camera(
 ):
     data = request or StartCameraRequest()
     source = (data.source or "").strip()
-    if not source:
-        camera = camera_repo.get_camera(db, camera_id)
-        if camera is not None and camera.stream_url:
-            source = camera.stream_url
+    camera = camera_repo.get_camera(db, camera_id)
+    if not source and camera is not None and camera.stream_url:
+        source = camera.stream_url
     if not source:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -59,8 +58,14 @@ async def start_camera(
         "camera_id": camera_id,
         "source": source,
     }
+    # Persisted per-camera settings are the baseline; explicit start options win.
+    options: dict[str, Any] = {}
+    if camera is not None and isinstance(camera.worker_options, dict):
+        options.update(camera.worker_options)
     if data.options:
-        command["options"] = data.options
+        options.update(data.options)
+    if options:
+        command["options"] = options
     if data.restart:
         command["restart"] = True
     await _publish(command)

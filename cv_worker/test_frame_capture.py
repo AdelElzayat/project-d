@@ -77,6 +77,125 @@ def test_frame_skip_keeps_every_nth_frame(tmp_path, monkeypatch):
             reader.read(timeout=1)
 
 
+class SeekableCapture:
+    def __init__(self, frame_count=7):
+        self.frames = [
+            np.full((2, 2, 3), index, dtype=np.uint8) for index in range(frame_count)
+        ]
+        self.position = 0
+        self.reads = 0
+        self.seeks = []
+        self.released = Event()
+
+    def open(self, _):
+        return True
+
+    def get(self, property_id):
+        if property_id == frame_capture.cv2.CAP_PROP_FPS:
+            return 30.0
+        if property_id == frame_capture.cv2.CAP_PROP_POS_FRAMES:
+            return self.position
+        return 0.0
+
+    def set(self, property_id, value):
+        if property_id != frame_capture.cv2.CAP_PROP_POS_FRAMES:
+            return False
+        self.seeks.append(int(value))
+        self.position = int(value)
+        return True
+
+    def read(self):
+        self.reads += 1
+        if self.position >= len(self.frames):
+            return False, None
+        image = self.frames[self.position]
+        self.position += 1
+        return True, image
+
+    def release(self):
+        self.released.set()
+
+
+class RefusingSeekCapture(SeekableCapture):
+    def set(self, property_id, value):
+        return False
+
+
+def read_all(reader):
+    frames = []
+    while True:
+        try:
+            frames.append(reader.read(timeout=1))
+        except StopIteration:
+            return frames
+
+
+def test_frame_skip_seeks_over_frames_for_file_sources(tmp_path, monkeypatch):
+    source = tmp_path / "sample.mp4"
+    source.touch()
+    capture = SeekableCapture()
+    monkeypatch.setattr(frame_capture.cv2, "VideoCapture", lambda: capture)
+
+    with FrameCapture(
+        str(source),
+        loop=False,
+        retry=False,
+        queue_size=10,
+        report_status=lambda _: None,
+        frame_skip=2,
+    ) as reader:
+        assert capture.released.wait(2)
+        frames = read_all(reader)
+
+    assert [int(frame.image[0, 0, 0]) for frame in frames] == [0, 3, 6]
+    # Only kept frames (plus the final failed read) are decoded.
+    assert capture.reads == 4
+    assert capture.seeks == [3, 6, 9]
+    assert all(frame.fps == pytest.approx(10.0) for frame in frames)
+    assert [frame.timestamp for frame in frames] == pytest.approx([1 / 30, 4 / 30, 7 / 30])
+
+
+def test_frame_skip_falls_back_to_sequential_read_when_seek_fails(tmp_path, monkeypatch):
+    source = tmp_path / "sample.mp4"
+    source.touch()
+    capture = RefusingSeekCapture()
+    monkeypatch.setattr(frame_capture.cv2, "VideoCapture", lambda: capture)
+
+    with FrameCapture(
+        str(source),
+        loop=False,
+        retry=False,
+        queue_size=10,
+        report_status=lambda _: None,
+        frame_skip=2,
+    ) as reader:
+        assert capture.released.wait(2)
+        frames = read_all(reader)
+
+    assert [int(frame.image[0, 0, 0]) for frame in frames] == [0, 3, 6]
+    assert capture.reads == 8
+    assert [frame.timestamp for frame in frames] == pytest.approx([1 / 30, 4 / 30, 7 / 30])
+
+
+def test_frame_skip_never_seeks_live_sources(monkeypatch):
+    capture = SeekableCapture()
+    monkeypatch.setattr(frame_capture.cv2, "VideoCapture", lambda: capture)
+
+    with FrameCapture(
+        "rtsp://example.test/stream",
+        loop=False,
+        retry=False,
+        queue_size=10,
+        report_status=lambda _: None,
+        frame_skip=2,
+    ):
+        assert capture.released.wait(2)
+
+    # Live streams are decoded sequentially and are never seeked over.
+    assert capture.seeks == []
+    assert capture.reads == 8
+
+
 class EndlessCapture:
     def open(self, _):
         return True

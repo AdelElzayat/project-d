@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
@@ -48,7 +49,14 @@ class RefreshRequest(BaseModel):
     refresh_token: str
 
 
-def _create_token(subject: str, role: str, token_type: str, expires_delta: timedelta) -> str:
+def _create_token(
+    subject: str,
+    role: str,
+    token_type: str,
+    expires_delta: timedelta,
+    *,
+    unique: bool = False,
+) -> str:
     settings = get_settings()
     now = datetime.now(timezone.utc)
     payload = {
@@ -58,6 +66,8 @@ def _create_token(subject: str, role: str, token_type: str, expires_delta: timed
         "iat": now,
         "exp": now + expires_delta,
     }
+    if unique:
+        payload["jti"] = str(uuid.uuid4())
     return encode(payload, settings.secret_key, algorithm=settings.algorithm)
 
 
@@ -78,6 +88,7 @@ def _create_refresh_token(user_id: str, role: str) -> str:
         role,
         "refresh",
         timedelta(days=settings.refresh_token_expire_days),
+        unique=True,
     )
 
 
@@ -161,7 +172,7 @@ def login(request: Request, credentials: LoginRequest, db: SessionDep):
 
 
 @router.post("/auth/refresh", response_model=TokenResponse)
-def refresh(request: RefreshRequest):
+def refresh(request: RefreshRequest, db: SessionDep):
     try:
         payload = _decode_token(request.refresh_token)
     except PyJWTError as exc:
@@ -174,15 +185,36 @@ def refresh(request: RefreshRequest):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token type",
         )
+    subject = payload.get("sub")
+    role = payload.get("role")
+    if not isinstance(subject, str) or not subject or not isinstance(role, str):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid refresh token",
+        )
+    user = db.get(User, subject)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found",
+        )
+    if isinstance(getattr(user, "role", None), str) and user.role not in {
+        "admin", "viewer"
+    }:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient role",
+        )
+    # Rotate the refresh token so long-lived credentials do not stay in circulation.
     return {
-        "access_token": _create_access_token(payload["sub"], payload["role"]),
-        "refresh_token": request.refresh_token,
+        "access_token": _create_access_token(subject, role),
+        "refresh_token": _create_refresh_token(subject, role),
         "token_type": "bearer",
     }
 
 
 @router.get("/auth/me", response_model=UserResponse)
-def current_user(user: CurrentUser):
+def current_user(user: AdminOrViewer):
     return {
         "user_id": user.user_id,
         "username": user.username,

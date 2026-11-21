@@ -276,6 +276,86 @@ def test_camera_quality_and_detection_options_are_forwarded(tmp_path):
     assert command[command.index("--classes") + 1] == "0,2"
 
 
+def test_speed_calibration_and_camera_options_are_forwarded(tmp_path):
+    agent, _, started = make_agent(tmp_path)
+    calibration = tmp_path / "calibration.json"
+
+    agent.handle_command(
+        {
+            "action": "start",
+            "camera_id": "camera-1",
+            "source": "one.mp4",
+            "options": {
+                "speed_calibration": calibration,
+                "crop": (10, 20, 100, 50),
+                "inference_size": 320,
+                "max_frames": 300,
+                "show": True,
+                "open_browser": True,
+            },
+        }
+    )
+
+    command = started[0].command
+    assert command[command.index("--speed-calibration") + 1] == str(calibration)
+    assert command[command.index("--crop") + 1] == "10,20,100,50"
+    assert command[command.index("--inference-size") + 1] == "320"
+    assert command[command.index("--max-frames") + 1] == "300"
+    assert "--show" in command
+    assert "--open-browser" in command
+
+    agent2, _, started2 = make_agent(tmp_path)
+    agent2.handle_command(
+        {
+            "action": "start",
+            "camera_id": "camera-2",
+            "source": "one.mp4",
+            "options": {"speed_calibration": str(calibration), "crop": "1,2,3,4", "show": False},
+        }
+    )
+    command2 = started2[0].command
+    assert command2[command2.index("--speed-calibration") + 1] == str(calibration)
+    assert command2[command2.index("--crop") + 1] == "1,2,3,4"
+    assert "--show" not in command2
+
+
+@pytest.mark.parametrize("value", ("", "   ", 12, object()))
+def test_invalid_speed_calibration_is_rejected_before_spawn(tmp_path, value):
+    agent, _, started = make_agent(tmp_path)
+    with pytest.raises(TypeError, match="speed_calibration"):
+        agent.handle_command(
+            {
+                "action": "start",
+                "camera_id": "camera-1",
+                "source": "one.mp4",
+                "options": {"speed_calibration": value},
+            }
+        )
+    assert started == []
+
+
+@pytest.mark.parametrize(
+    "options, error",
+    (
+        ({"crop": (1, 2, 3)}, ValueError),
+        ({"crop": ""}, TypeError),
+        ({"show": "yes"}, TypeError),
+    ),
+)
+def test_invalid_camera_options_are_rejected_before_spawn(tmp_path, options, error):
+    agent, _, started = make_agent(tmp_path)
+    with pytest.raises(error):
+        agent.handle_command(
+            {
+                "action": "start",
+                "camera_id": "camera-1",
+                "source": "one.mp4",
+                "options": options,
+            }
+        )
+    assert started == []
+
+
 def test_invalid_frame_skip_is_rejected_before_spawn(tmp_path):
     agent, _, started = make_agent(tmp_path)
     with pytest.raises(ValueError, match="frame_skip"):

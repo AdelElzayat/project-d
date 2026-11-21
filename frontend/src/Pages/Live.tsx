@@ -265,6 +265,7 @@ function Live() {
         await startCamera(
           selectedCameraId,
           selectedCamera?.stream_url ?? undefined,
+          selectedCamera?.worker_options ?? undefined,
         );
       } else {
         await stopCamera(selectedCameraId);

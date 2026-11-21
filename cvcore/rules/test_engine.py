@@ -382,6 +382,8 @@ def test_speed_limit_rule_alerts_when_track_exceeds_threshold():
     assert alert.track_id == 1
     assert alert.value == pytest.approx(42.5)
     assert alert.threshold == 30.0
+    assert "estimated at 42.5 km/h" in alert.description
+    assert "reached" not in alert.description
 
 
 def test_speed_limit_rule_ignores_tracks_below_threshold_or_outside_zone():

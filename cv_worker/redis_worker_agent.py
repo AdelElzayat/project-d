@@ -69,6 +69,16 @@ def _open_log(path: Path) -> Any:
     return path.open("ab")
 
 
+def _path_option(value: Any, name: str) -> str:
+    """Normalize a path-like worker option without touching the filesystem."""
+
+    if isinstance(value, Path):
+        value = str(value)
+    if not isinstance(value, str) or not value.strip():
+        raise TypeError(f"{name} must be a nonempty string or Path")
+    return value
+
+
 class RedisWorkerAgent:
     def __init__(
         self,
@@ -314,6 +324,43 @@ class RedisWorkerAgent:
             if "--model-size" not in self.flags:
                 raise RuntimeError("worker.py CLI is missing --model-size")
             command.extend(["--model-size", str(model_size)])
+
+        speed_calibration = options.get("speed_calibration")
+        if speed_calibration is not None:
+            if "--speed-calibration" not in self.flags:
+                raise RuntimeError("worker.py CLI is missing --speed-calibration")
+            command.extend(
+                ["--speed-calibration", _path_option(speed_calibration, "speed_calibration")]
+            )
+
+        crop = options.get("crop")
+        if crop is not None:
+            if isinstance(crop, (list, tuple)):
+                if len(crop) != 4:
+                    raise ValueError("crop must be x,y,width,height")
+                crop = ",".join(str(part) for part in crop)
+            if not isinstance(crop, str) or not crop.strip():
+                raise TypeError("crop must be a nonempty string")
+            if "--crop" not in self.flags:
+                raise RuntimeError("worker.py CLI is missing --crop")
+            command.extend(["--crop", crop])
+
+        inference_size = options.get("inference_size")
+        if inference_size is not None:
+            if "--inference-size" not in self.flags:
+                raise RuntimeError("worker.py CLI is missing --inference-size")
+            command.extend(["--inference-size", str(inference_size)])
+
+        for option, flag in (("show", "--show"), ("open_browser", "--open-browser")):
+            value = options.get(option)
+            if value is None:
+                continue
+            if not isinstance(value, bool):
+                raise TypeError(f"{option} must be a boolean")
+            if value:
+                if flag not in self.flags:
+                    raise RuntimeError(f"worker.py CLI is missing {flag}")
+                command.append(flag)
 
         for option, flag in (
             ("track_thresh", "--track-thresh"),

@@ -3,12 +3,15 @@
 import json
 import logging
 from dataclasses import dataclass, field
+from math import isfinite
+from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
 from contracts.zone_events import ALERT_RULE_TYPES, RuleType, ZoneConfig
+from cv_worker.frame_processor import parse_crop, parse_resolution
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +26,27 @@ SUPPORTED_RULES = {
     RuleType.SPEED_LIMIT,
 }
 
+# Worker CLI options accepted from the backend camera record. Validation is
+# deliberately loose: values are coerced when obvious, otherwise ignored.
+_INTEGER_OPTIONS = frozenset({
+    "max_frames", "frame_skip", "frame_queue_size", "jpeg_quality",
+    "max_time_lost", "inference_size",
+})
+_FLOAT_OPTIONS = frozenset({
+    "confidence", "track_thresh", "low_thresh", "match_thresh",
+})
+_BOOLEAN_OPTIONS = frozenset({"show", "snapshots"})
+_STRING_OPTIONS = frozenset({
+    "model", "model_size", "device", "speed_calibration", "snapshot_dir",
+    "backend_url", "mjpeg_public_host", "mjpeg_host", "redis_url",
+})
+_SEQUENCE_OPTIONS = frozenset({"classes", "resolution", "crop"})
+_KNOWN_WORKER_OPTIONS = (
+    _INTEGER_OPTIONS | _FLOAT_OPTIONS | _BOOLEAN_OPTIONS
+    | _STRING_OPTIONS | _SEQUENCE_OPTIONS
+)
+_INVALID_OPTION = object()
+
 
 @dataclass
 class CameraConfig:
@@ -31,6 +55,7 @@ class CameraConfig:
     percent_rule_ids: set[str] = field(default_factory=set)
     backend_url: str | None = None
     token: str | None = None
+    worker_options: dict[str, Any] = field(default_factory=dict)
 
     def rules_in_pixels(self, width: int, height: int) -> list[ZoneConfig]:
         rules = []
@@ -212,6 +237,116 @@ def _configured_rule(
     return rule, is_percent
 
 
+def _coerce_number(value: Any, converter: type[int] | type[float]) -> int | float | None:
+    if isinstance(value, bool):
+        return None
+    if not isinstance(value, (int, float, str)):
+        return None
+    try:
+        number = converter(value.strip() if isinstance(value, str) else value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if isinstance(number, float) and not isfinite(number):
+        return None
+    return number
+
+
+def _coerce_bool(value: Any) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered in {"true", "1", "yes", "on"}:
+            return True
+        if lowered in {"false", "0", "no", "off"}:
+            return False
+    return None
+
+
+def _coerce_option(key: str, value: Any) -> Any:
+    if key in _INTEGER_OPTIONS:
+        number = _coerce_number(value, int)
+        if number is None or number < 0:
+            return _INVALID_OPTION
+        if key in {"frame_queue_size", "inference_size"} and number == 0:
+            return _INVALID_OPTION
+        return number
+    if key in _FLOAT_OPTIONS:
+        number = _coerce_number(value, float)
+        if number is None or number < 0 or number > 1:
+            return _INVALID_OPTION
+        return number
+    if key in _BOOLEAN_OPTIONS:
+        parsed = _coerce_bool(value)
+        return _INVALID_OPTION if parsed is None else parsed
+    if key in _STRING_OPTIONS:
+        if isinstance(value, Path):
+            value = str(value)
+        if not isinstance(value, str) or not value.strip():
+            return _INVALID_OPTION
+        return value
+    if key == "classes":
+        if isinstance(value, str):
+            if not value.strip() or value.strip().lower() == "all":
+                return None
+            parts: Any = value.split(",")
+        elif isinstance(value, (list, tuple)):
+            parts = value
+        else:
+            return _INVALID_OPTION
+        classes = []
+        for part in parts:
+            class_id = _coerce_number(part, int)
+            if class_id is None or class_id < 0:
+                return _INVALID_OPTION
+            classes.append(class_id)
+        return tuple(classes) or None
+    if key == "resolution":
+        text = value if isinstance(value, str) else (
+            "x".join(str(part) for part in value)
+            if isinstance(value, (list, tuple)) and len(value) == 2
+            else ""
+        )
+        try:
+            return parse_resolution(text)
+        except (TypeError, ValueError, AttributeError):
+            return _INVALID_OPTION
+    if key == "crop":
+        text = value if isinstance(value, str) else (
+            ",".join(str(part) for part in value)
+            if isinstance(value, (list, tuple)) and len(value) == 4
+            else ""
+        )
+        try:
+            return parse_crop(text)
+        except (TypeError, ValueError, AttributeError):
+            return _INVALID_OPTION
+    return _INVALID_OPTION
+
+
+def _parse_worker_options(value: Any) -> dict[str, Any]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        logger.warning("Ignoring non-object worker_options from camera record.")
+        return {}
+
+    options: dict[str, Any] = {}
+    for key, raw in value.items():
+        if key not in _KNOWN_WORKER_OPTIONS:
+            logger.debug("Ignoring unsupported worker option %r.", key)
+            continue
+        parsed = _coerce_option(key, raw)
+        if parsed is _INVALID_OPTION:
+            logger.warning("Ignoring invalid worker option %r: %r.", key, raw)
+            continue
+        if parsed is not None:
+            options[key] = parsed
+    return options
+
+
 def load_camera_config(
     base_url: str,
     camera_id: str,
@@ -243,7 +378,10 @@ def load_camera_config(
         raise RuntimeError("The backend returned a different camera ID.")
 
     source = camera.get("stream_url")
-    config = CameraConfig(source if isinstance(source, str) and source.strip() else None)
+    config = CameraConfig(
+        source if isinstance(source, str) and source.strip() else None,
+        worker_options=_parse_worker_options(camera.get("worker_options")),
+    )
 
     zones_response = _get_json(base_url, "/zones", token=token).get("zones")
     lines_response = _get_json(base_url, "/lines", token=token).get("lines")
@@ -329,6 +467,14 @@ def load_camera_config(
             configured_percent_ids,
             base_url,
             token,
+            config.worker_options,
         )
 
-    return CameraConfig(config.source, implicit_rules, implicit_percent_ids, base_url, token)
+    return CameraConfig(
+        config.source,
+        implicit_rules,
+        implicit_percent_ids,
+        base_url,
+        token,
+        config.worker_options,
+    )

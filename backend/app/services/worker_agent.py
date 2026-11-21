@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any
 
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from app.config import get_settings
 from app.services import worker_status
@@ -13,6 +15,7 @@ COMMAND_CHANNEL = "worker:commands"
 HEARTBEAT_PREFIX = "worker:heartbeat:"
 REGISTRY_PREFIX = "worker:running:"
 _SANITIZE_PATTERN = re.compile(r"[^A-Za-z0-9_.-]+")
+logger = logging.getLogger(__name__)
 
 
 def _client() -> Redis | None:
@@ -77,6 +80,9 @@ async def get_stream_url(camera_id: str) -> str | None:
             owner = _decode(await client.get(key))
             if owner:
                 break
+    except RedisError:
+        logger.warning("redis unavailable while reading stream URL for %s", camera_id)
+        return None
     finally:
         await client.aclose()
     payload = heartbeat.get("payload")
@@ -98,6 +104,9 @@ async def get_worker_status() -> list[dict[str, Any]]:
         async for key in client.scan_iter(match=f"{REGISTRY_PREFIX}*"):
             camera_id = str(key).removeprefix(REGISTRY_PREFIX)
             owners[camera_id] = _decode(await client.get(key))
+    except RedisError:
+        logger.warning("redis unavailable while reading worker status")
+        return []
     finally:
         await client.aclose()
 

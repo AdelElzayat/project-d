@@ -1,13 +1,41 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models.event import Event
 from app.db.models.snapshot_path import SnapshotPath
 from app.db.session import get_engine
 from contracts.zone_events import Event as ContractEvent
+
+logger = logging.getLogger(__name__)
+
+
+def _store_snapshot_path(
+    db: Session, *, camera_id: str, event_id: str, snapshot_path: str
+) -> None:
+    """Attach a snapshot row without letting a bad FK destroy the event."""
+    try:
+        with db.begin_nested():
+            db.add(
+                SnapshotPath(
+                    camera_id=camera_id,
+                    event_id=event_id,
+                    path=snapshot_path,
+                )
+            )
+    except IntegrityError:
+        # The outer transaction stays intact; the failed savepoint was rolled
+        # back by SQLAlchemy when the context manager exited.
+        logger.warning(
+            "snapshot path for event %s was rejected (unknown camera %s)",
+            event_id,
+            camera_id,
+        )
 
 
 def persist_event(
@@ -18,6 +46,28 @@ def persist_event(
     payload = contract_event.payload
     event = db.get(Event, payload.event_id)
     if event is not None:
+        # Retried messages can carry data the first copy did not have.
+        changed = False
+        if event.trajectory is None and payload.trajectory is not None:
+            event.trajectory = [
+                point.model_dump() for point in payload.trajectory
+            ]
+            changed = True
+        if snapshot_path:
+            existing = db.scalars(
+                select(SnapshotPath).where(SnapshotPath.event_id == payload.event_id)
+            ).all()
+            if not any(row.path == snapshot_path for row in existing):
+                _store_snapshot_path(
+                    db,
+                    camera_id=contract_event.camera_id,
+                    event_id=payload.event_id,
+                    snapshot_path=snapshot_path,
+                )
+                changed = True
+        if changed:
+            db.commit()
+            db.refresh(event)
         return event
     trajectory = None
     if payload.trajectory is not None:
@@ -38,16 +88,15 @@ def persist_event(
         event_metadata=payload.metadata,
     )
     db.add(event)
-    if snapshot_path:
-        db.add(
-            SnapshotPath(
-                camera_id=contract_event.camera_id,
-                event_id=payload.event_id,
-                path=snapshot_path,
-            )
-        )
     db.commit()
     db.refresh(event)
+    if snapshot_path:
+        _store_snapshot_path(
+            db,
+            camera_id=contract_event.camera_id,
+            event_id=payload.event_id,
+            snapshot_path=snapshot_path,
+        )
     return event
 
 
@@ -101,5 +150,8 @@ def event_response(event: Event, snapshot_path: str | None = None) -> dict[str, 
         "event_metadata": event.event_metadata or {},
         "status": "processed",
         "snapshot_path": snapshot_path,
+        "snapshot_url": (
+            f"/events/{event.event_id}/snapshot" if snapshot_path else None
+        ),
         "created_at": event.created_at,
     }

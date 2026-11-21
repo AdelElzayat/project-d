@@ -42,7 +42,7 @@ function ScrollToTop() {
   return null;
 }
 
-function AdminRoute() {
+export function AdminRoute() {
   const { role } = useAuth();
 
   if (role === null) {

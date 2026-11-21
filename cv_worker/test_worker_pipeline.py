@@ -495,6 +495,92 @@ def test_worker_main_applies_selected_model_size(monkeypatch, tmp_path):
     assert selected["model"] == tmp_path / "yolov8s.pt"
 
 
+def run_main_with_args(monkeypatch, tmp_path, extra_args):
+    from cv_worker import worker_cli
+
+    selected = {}
+    source = tmp_path / "cv_worker" / "videos" / "sample.mp4"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.touch()
+    for filename in ("yolov8n.pt", "yolov8s.pt"):
+        (tmp_path / filename).touch()
+    monkeypatch.setattr(worker_cli, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(worker, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(
+        worker,
+        "run_worker",
+        lambda args, source, config, **kwargs: selected.update(
+            model=args.model,
+            inference_size=args.inference_size,
+        ),
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["worker", "--source", str(source), "--max-frames", "1", *extra_args],
+    )
+    worker.main()
+    return selected
+
+
+def test_worker_main_honors_explicit_model_without_explicit_model_size(monkeypatch, tmp_path):
+    custom = tmp_path / "custom.pt"
+    custom.touch()
+    selected = run_main_with_args(monkeypatch, tmp_path, ["--model", str(custom)])
+    assert selected["model"] == custom
+
+
+def test_worker_main_explicit_model_size_beats_explicit_model(monkeypatch, tmp_path):
+    custom = tmp_path / "custom.pt"
+    custom.touch()
+    selected = run_main_with_args(
+        monkeypatch, tmp_path, ["--model", str(custom), "--model-size", "s"]
+    )
+    assert selected["model"] == tmp_path / "yolov8s.pt"
+
+
+def test_worker_main_follows_resolution_for_inference_size(monkeypatch, tmp_path):
+    selected = run_main_with_args(monkeypatch, tmp_path, ["--resolution", "320x240"])
+    assert selected["inference_size"] == 320
+
+
+def test_worker_main_explicit_inference_size_beats_resolution(monkeypatch, tmp_path):
+    selected = run_main_with_args(
+        monkeypatch,
+        tmp_path,
+        ["--resolution", "320x240", "--inference-size", "512"],
+    )
+    assert selected["inference_size"] == 512
+
+
+def test_worker_forwards_inference_size_to_detector(monkeypatch):
+    recorded = {}
+
+    class RecordingDetector:
+        def __init__(self, **kwargs):
+            recorded.update(kwargs)
+
+        def detect(self, frame, camera_id):
+            return []
+
+    monkeypatch.setattr(worker, "RedisPublisher", lambda redis_url: FakePublisher(redis_url))
+    monkeypatch.setattr(worker, "YOLODetector", RecordingDetector)
+    monkeypatch.setattr(worker, "MJPEGServer", FakeStream)
+    monkeypatch.setattr(worker, "FrameCapture", FakeFrameCapture)
+    monkeypatch.setattr(worker, "draw_tracks", lambda frame, tracks, trajectories: frame)
+    monkeypatch.setattr(worker, "draw_analytics", lambda frame, result, analytics: frame)
+
+    worker.run_worker(
+        make_worker_args(max_frames=1, inference_size=512),
+        "sample.mp4",
+        CameraConfig(),
+        loop=False,
+        retry=False,
+    )
+
+    assert recorded["imgsz"] == 512
+
+
 def test_worker_cli_defaults_follow_benchmark_selection():
     from cv_worker.worker_cli import build_parser
 
@@ -572,7 +658,7 @@ def test_worker_saves_snapshot_for_events_when_enabled(monkeypatch, tmp_path):
     images = list(tmp_path.glob("cam-01/*.jpg"))
     assert len(images) == 1
     event = publisher.frames[0][1].events[0]
-    assert event.payload.metadata["snapshot_path"] == str(images[0])
+    assert event.payload.metadata["snapshot_path"] == images[0].relative_to(tmp_path).as_posix()
 
 
 def test_worker_does_not_save_snapshots_when_disabled(monkeypatch, tmp_path):

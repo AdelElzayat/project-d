@@ -25,4 +25,9 @@ class SnapshotCapture:
         path = directory / f"{timestamp}_frame{frame_id}_{safe_event}.jpg"
         if not cv2.imwrite(str(path), frame):
             return None
-        return str(path)
+        # Store a location relative to the configured snapshot root so the
+        # backend can resolve it under its own SNAPSHOT_ROOT (host and
+        # container absolute paths differ in Docker).
+        # POSIX separators keep the stored value portable when a Windows-hosted
+        # worker publishes paths to a Linux backend container.
+        return path.relative_to(self.directory).as_posix()

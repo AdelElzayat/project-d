@@ -121,6 +121,45 @@ def test_minute_aggregator_averages_counts_and_sums_events(monkeypatch):
     assert aggregator.flush() == []
 
 
+def test_metric_name_preserves_short_names_and_disambiguates_long_ones():
+    assert aggregates._metric_name("person_count") == "person_count"
+    assert aggregates._metric_name("a" * 64) == "a" * 64
+
+    shared = "zone_" + "prefix-" * 20
+    first = aggregates._metric_name(shared + "alpha")
+    second = aggregates._metric_name(shared + "beta")
+
+    assert first != second
+    assert len(first) == len(second) == aggregates.METRIC_NAME_MAX_LENGTH
+    assert first == aggregates._metric_name(shared + "alpha")
+    assert first.startswith(shared[: aggregates.METRIC_NAME_MAX_LENGTH - 9])
+    assert "~" in first and "~" in second
+
+
+def test_minute_aggregator_keeps_long_zone_metrics_separate(monkeypatch):
+    bucket = datetime(2026, 11, 20, 10, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(aggregates, "_minute_bucket", lambda: bucket)
+    aggregator = MinuteAggregator("cam-01")
+    shared = "zone_" + "prefix-" * 20
+    analytics = make_analytics().model_copy(
+        update={"zone_counts": {shared + "alpha": {0: 1}, shared + "beta": {0: 3}}}
+    )
+
+    aggregator.update(analytics)
+    values = {item["metric_name"]: item["value"] for item in aggregator.flush()}
+
+    expected_names = {
+        aggregates._metric_name(f"zone_{zone_id}_class_0_count")
+        for zone_id in (shared + "alpha", shared + "beta")
+    }
+    named = {
+        name: value for name, value in values.items() if name in expected_names
+    }
+    assert len(named) == 2
+    assert sorted(named.values()) == [1, 3]
+    assert all(len(name) <= aggregates.METRIC_NAME_MAX_LENGTH for name in named)
+
+
 def test_minute_aggregator_flush_without_updates_is_empty():
     assert MinuteAggregator("cam-01").flush() == []
 

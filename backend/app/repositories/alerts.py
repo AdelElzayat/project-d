@@ -44,7 +44,7 @@ def list_alerts_filtered(
     if since is not None:
         query = query.where(Alert.triggered_at >= since)
     if until is not None:
-        query = query.where(Alert.triggered_at <= until)
+        query = query.where(Alert.triggered_at < until)
     query = query.order_by(Alert.triggered_at.desc()).offset(offset).limit(limit)
     return db.scalars(query).all()
 

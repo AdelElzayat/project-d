@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import FastAPI
@@ -9,6 +10,7 @@ from pydantic import ValidationError
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.api.aggregates import router as aggregates_router
 from app.api.alerts import router as alerts_router
@@ -28,7 +30,9 @@ from app.api.websocket import router as websocket_router
 from app.api.workers import router as workers_router
 from app.api.zones import router as zones_router
 from app.config import get_settings
+from app.db.session import get_engine
 from app.services import worker_agent, worker_status
+from app.services.aggregation import aggregate_events
 from app.services.alerts import alert_message, persist_alert_message
 from app.services.event_broadcaster import manager
 from app.services.events import persist_message
@@ -79,22 +83,64 @@ async def _request_worker_status_periodically() -> None:
             logger.debug("failed to request worker status", exc_info=True)
 
 
+async def _aggregate_periodically() -> None:
+    """Keep minute aggregates current without requiring an external cron job."""
+    interval = max(30, settings.aggregation_interval_seconds)
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            def run() -> None:
+                now = datetime.now(timezone.utc)
+                with Session(get_engine()) as db:
+                    aggregate_events(
+                        db,
+                        since=now - timedelta(seconds=interval * 2),
+                        until=now.replace(second=0, microsecond=0),
+                    )
+
+            await asyncio.to_thread(run)
+        except Exception:
+            logger.warning("scheduled aggregation failed", exc_info=True)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     subscriber = RedisSubscriber(redis_url=settings.redis_url)
-    status_subscriber = RedisSubscriber(redis_url=settings.redis_url, channel="worker:status")
-    if settings.redis_url:
-        await subscriber.start()
-        await status_subscriber.start()
+    status_subscriber = RedisSubscriber(
+        redis_url=settings.redis_url, channel=settings.worker_status_channel
+    )
+    await subscriber.start()
+    await status_subscriber.start()
     app.state.redis_subscriber = subscriber
     app.state.worker_status_subscriber = status_subscriber
-    forwarder = asyncio.create_task(_forward_redis_messages(subscriber))
-    status_forwarder = asyncio.create_task(_forward_worker_status(status_subscriber))
-    status_requester = asyncio.create_task(_request_worker_status_periodically())
+    forwarder = (
+        asyncio.create_task(_forward_redis_messages(subscriber))
+        if subscriber.is_running
+        else None
+    )
+    status_forwarder = (
+        asyncio.create_task(_forward_worker_status(status_subscriber))
+        if status_subscriber.is_running
+        else None
+    )
+    status_requester = (
+        asyncio.create_task(_request_worker_status_periodically())
+        if status_subscriber.is_running
+        else None
+    )
+    aggregation_task = (
+        asyncio.create_task(_aggregate_periodically())
+        if settings.database_url
+        else None
+    )
     try:
         yield
     finally:
-        tasks = (forwarder, status_forwarder, status_requester)
+        tasks = tuple(
+            task
+            for task in (forwarder, status_forwarder, status_requester, aggregation_task)
+            if task is not None
+        )
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -102,7 +148,14 @@ async def lifespan(app: FastAPI):
         await status_subscriber.stop()
 
 
-app = FastAPI(title=settings.app_name, lifespan=lifespan)
+_production = settings.environment == "production"
+app = FastAPI(
+    title=settings.app_name,
+    lifespan=lifespan,
+    docs_url=None if _production else "/docs",
+    redoc_url=None if _production else "/redoc",
+    openapi_url=None if _production else "/openapi.json",
+)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 

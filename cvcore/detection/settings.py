@@ -6,6 +6,8 @@ MODEL_SIZE_FILES = {
     "m": "yolov8m.pt",
 }
 
+DEFAULT_INFERENCE_SIZE = 640
+
 
 @dataclass(frozen=True)
 class DetectorSettings:
@@ -14,3 +16,4 @@ class DetectorSettings:
     frame_skip: int = 0
     resolution: tuple[int, int] | None = None
     model_size: str = "n"
+    inference_size: int = DEFAULT_INFERENCE_SIZE

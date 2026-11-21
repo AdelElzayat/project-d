@@ -149,7 +149,7 @@ Copy the committed example and edit locally:
 Copy-Item .env.example .env
 ```
 
-Root `.env.example` provides `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`, `REDIS_URL`, `DATABASE_URL`, `CREDENTIAL_KEY` and `VITE_API_BASE_URL`. The committed values use Docker Compose service names (`postgres`, `redis`). For a native backend, change `POSTGRES_HOST` to `localhost`, `REDIS_URL` to `redis://localhost:6379`, and the database host inside `DATABASE_URL` to `localhost`. Keep the service names when running with Docker Compose.
+Root `.env.example` provides `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`, `REDIS_URL`, `DATABASE_URL`, `CREDENTIAL_KEY`, `SECRET_KEY`, `SEED_ADMIN_PASSWORD`, `WORKER_STATUS_CHANNEL`, `MJPEG_PUBLIC_HOST` and `VITE_API_BASE_URL`. Replace the placeholder keys and password with generated values before staging/production use; the API refuses to start outside development with the default `SECRET_KEY`. The committed values use Docker Compose service names (`postgres`, `redis`). For a native backend, change `POSTGRES_HOST` to `localhost`, `REDIS_URL` to `redis://localhost:6379`, and the database host inside `DATABASE_URL` to `localhost`. Keep the service names when running with Docker Compose.
 
 > Do not commit these files. Run `git status` before every commit and make sure no `.env` shows up.
 
@@ -157,7 +157,7 @@ Root `.env.example` provides `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`
 
 - **Frontend:** `cd frontend`, then `npm run dev`. Open `http://localhost:5173`.
 - **Backend:** `cd backend`, activate `.venv`, then `uvicorn app.main:app --reload --port 8000`. API docs are at `http://localhost:8000/docs` and the health check is at `http://localhost:8000/health`. The backend reads `.env` from the `backend/` folder, so copy the root `.env.example` to `backend/.env` (using the `localhost` hosts above) or export the same variables in your shell.
-- **Whole system with Docker Compose:** from the repo root, run `docker compose up --build`. Compose reads the root `.env` and starts Postgres, Redis, the backend, the frontend, and the CV core. Compose does **not** run the CV worker: it runs natively in the `cv_worker` environment with the agent command `python -m cv_worker.redis_worker_agent --project-root . --verbose` (set `MJPEG_PUBLIC_HOST=host.docker.internal` when the backend is in Docker). See `docs/setup.md` and `docs/week6_mvp_runbook.md`.
+- **Development stack with Docker Compose:** from the repo root, run `docker compose --profile dev up --build`. Compose reads the root `.env` and starts Postgres, Redis, the backend, the frontend, and the CV core. The production stack (`docker compose --profile production up --build`) starts only the proxy, production frontend/backend, Postgres, and Redis. Compose does **not** run the CV worker: it runs natively in the `cv_worker` environment with the agent command `python -m cv_worker.redis_worker_agent --project-root . --verbose` (set `MJPEG_PUBLIC_HOST=host.docker.internal` when the backend is in Docker). Snapshot images written by the worker are mounted read-only into the backend at `/app/cv_worker/outputs/snapshots` and served through authenticated `GET /events/{event_id}/snapshot`. See `docs/setup.md` and `docs/week6_mvp_runbook.md`.
 
 ### 5. Verify Your Setup (what you can check today)
 

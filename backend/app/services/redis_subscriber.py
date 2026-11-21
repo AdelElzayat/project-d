@@ -22,12 +22,32 @@ class RedisSubscriber:
         self._task: asyncio.Task[None] | None = None
         self.queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
 
+    @property
+    def is_running(self) -> bool:
+        return self._running
+
     async def start(self) -> None:
         if not self._redis_url:
             return
         self._redis = Redis.from_url(self._redis_url, encoding="utf-8", decode_responses=True)
         self._pubsub = self._redis.pubsub()
-        await self._pubsub.subscribe(self._channel)
+        try:
+            await self._pubsub.subscribe(self._channel)
+        except Exception:
+            # A missing Redis must not prevent the API from starting. This is
+            # common when running the backend natively without Docker.
+            logger.warning(
+                "redis subscriber unavailable for channel %s; continuing without live events",
+                self._channel,
+                exc_info=True,
+            )
+            try:
+                await self._redis.aclose()
+            except Exception:
+                logger.debug("failed to close unused redis client", exc_info=True)
+            self._redis = None
+            self._pubsub = None
+            return
         self._running = True
         self._task = asyncio.create_task(self._listen())
 

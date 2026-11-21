@@ -8,8 +8,10 @@ router = APIRouter()
 @router.get("/health")
 def health_check():
     settings = get_settings()
-    return {
-        "status": "ok",
-        "app_name": settings.app_name,
-        "environment": settings.environment,
-    }
+    response: dict[str, str] = {"status": "ok"}
+    # Health checks stay public for orchestration, but production does not
+    # disclose the deployment environment or service name.
+    if settings.environment != "production":
+        response["app_name"] = settings.app_name
+        response["environment"] = settings.environment
+    return response

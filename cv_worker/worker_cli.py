@@ -15,6 +15,14 @@ DEFAULT_DETECTOR = DetectorSettings()
 DEFAULT_TRACKER = TrackerSettings()
 
 
+class _ExplicitOption(argparse.Action):
+    """Store a value and record that it was supplied on the command line."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, self.dest, values)
+        setattr(namespace, f"{self.dest}_explicit", True)
+
+
 def parse_classes(value: str) -> list[int] | None:
     text = value.strip()
 
@@ -53,10 +61,12 @@ def build_parser(
     )
     parser.add_argument(
         "--model-size",
+        action=_ExplicitOption,
         choices=tuple(MODEL_SIZE_FILES),
         default=DEFAULT_DETECTOR.model_size,
         help="YOLO weight size; nano was the fastest size in the benchmark.",
     )
+    parser.set_defaults(model_size_explicit=False, inference_size_explicit=False)
     parser.add_argument("--camera-id", default="camera_1")
     parser.add_argument(
         "--device",
@@ -86,6 +96,17 @@ def build_parser(
         default=DEFAULT_DETECTOR.resolution,
         metavar="WxH",
         help="Resize each frame to this resolution before detection.",
+    )
+    parser.add_argument(
+        "--inference-size",
+        action=_ExplicitOption,
+        type=int,
+        default=DEFAULT_DETECTOR.inference_size,
+        metavar="PIXELS",
+        help=(
+            "YOLO inference image size. Defaults to 640; when --resolution is set "
+            "without this option, the longest configured side is used."
+        ),
     )
     parser.add_argument(
         "--track-thresh",

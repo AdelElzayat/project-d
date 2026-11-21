@@ -31,14 +31,9 @@ from cv_worker.redis_publisher import RedisPublisher
 from cv_worker.snapshot_capture import SnapshotCapture
 from cv_worker.speed_calibration import SpeedEstimator, load_calibration
 from cv_worker.week2_tracking_demo import draw_tracks
-from cv_worker.worker_cli import (
-    DEFAULT_DETECTOR,
-    PROJECT_ROOT,
-    build_parser,
-    resolve_source,
-)
+from cv_worker.worker_cli import PROJECT_ROOT, build_parser, resolve_source
 from cvcore.analytics.engine import AnalyticsEngine
-from cvcore.detection.settings import MODEL_SIZE_FILES
+from cvcore.detection.settings import DEFAULT_INFERENCE_SIZE, MODEL_SIZE_FILES
 from cvcore.detection.yolo import YOLODetector
 from cvcore.rules import RuleEngine
 from cvcore.tracking.bytetrack import ByteTracker
@@ -281,6 +276,7 @@ def run_worker(
                 confidence=args.confidence,
                 classes=args.classes,
                 device=resolve_device(args.device),
+                imgsz=getattr(args, "inference_size", DEFAULT_INFERENCE_SIZE),
             )
         except (OSError, RuntimeError, TypeError, ValueError) as error:
             report_status(
@@ -584,8 +580,14 @@ def main() -> None:
     args = parser.parse_args()
     args.camera_id = args.camera_id.strip()
 
-    if args.model == PROJECT_ROOT / MODEL_SIZE_FILES[DEFAULT_DETECTOR.model_size]:
+    # An explicit --model-size always selects its bundled weights. Otherwise
+    # --model is authoritative (including the parser's bundled default).
+    if getattr(args, "model_size_explicit", False):
         args.model = PROJECT_ROOT / MODEL_SIZE_FILES[args.model_size]
+
+    # Inference does not need to upscale small --resolution frames back to 640.
+    if not getattr(args, "inference_size_explicit", False) and args.resolution:
+        args.inference_size = max(args.resolution)
 
     if args.max_frames is None:
         args.max_frames = 0 if args.backend_url or args.loop else default_max_frames
@@ -606,6 +608,8 @@ def main() -> None:
         parser.error("--frame-queue-size must be at least 1.")
     if args.frame_skip < 0:
         parser.error("--frame-skip must be 0 or greater.")
+    if args.inference_size < 1:
+        parser.error("--inference-size must be at least 1.")
     if not 0 <= args.jpeg_quality <= 100:
         parser.error("--jpeg-quality must be between 0 and 100.")
 

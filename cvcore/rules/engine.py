@@ -346,7 +346,7 @@ def _alert_text(
         title = f"Speed limit exceeded: {rule.name}"
         track_id = track.track_id if track is not None else "unknown"
         description = (
-            f"Track {track_id} reached {value:.1f} km/h in zone {rule.name} "
+            f"Track {track_id} was estimated at {value:.1f} km/h in zone {rule.name} "
             f"on camera {rule.camera_id} (threshold {threshold:.1f} km/h)."
         )
         return title, description

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import func, select
@@ -124,6 +124,12 @@ def zone_entry_exit_analytics(
     ]
 
 
+def _naive_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
 def dwell_time_analytics(
     db: Session,
     *,
@@ -132,23 +138,33 @@ def dwell_time_analytics(
     camera_id: str | None = None,
 ) -> list[dict[str, Any]]:
     conditions = _event_conditions(since=since, until=until, camera_id=camera_id)
-    query = select(Event.zone_id, Event.event_metadata).where(
+    query = select(
+        Event.zone_id, Event.event_type, Event.timestamp, Event.event_metadata
+    ).where(
         Event.zone_id.is_not(None),
-        Event.event_type == "dwell_ended",
+        Event.event_type.in_(("dwell_ended", "dwell_started")),
         *conditions,
     )
+    reference = _naive_utc(until) if until is not None else datetime.now(timezone.utc).replace(tzinfo=None)
     stats: dict[str, dict[str, float | int]] = {}
-    for zone_id, metadata in db.execute(query):
-        if not isinstance(metadata, dict):
-            continue
-        duration = metadata.get("dwell_duration_seconds")
-        if not isinstance(duration, (int, float)):
-            continue
+    for zone_id, event_type, timestamp, metadata in db.execute(query):
+        if event_type == "dwell_started":
+            # Ongoing dwells have no end event; report their duration up to the
+            # query bound so they are not invisible in analytics.
+            if timestamp is None:
+                continue
+            value = max(0.0, (reference - _naive_utc(timestamp)).total_seconds())
+        else:
+            if not isinstance(metadata, dict):
+                continue
+            duration = metadata.get("dwell_duration_seconds")
+            if not isinstance(duration, (int, float)):
+                continue
+            value = float(duration)
         zone_stats = stats.setdefault(
             zone_id,
             {"dwell_events": 0, "total_dwell_seconds": 0.0, "max_dwell_seconds": 0.0},
         )
-        value = float(duration)
         zone_stats["dwell_events"] = int(zone_stats["dwell_events"]) + 1
         zone_stats["total_dwell_seconds"] = float(zone_stats["total_dwell_seconds"]) + value
         zone_stats["max_dwell_seconds"] = max(float(zone_stats["max_dwell_seconds"]), value)

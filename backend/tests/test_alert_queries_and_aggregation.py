@@ -107,7 +107,7 @@ def test_list_alerts_filtered(db_session):
             since=_dt(2026, 11, 20, 10, 5),
             until=_dt(2026, 11, 20, 10, 10),
         )
-    ] == ["alert-3", "alert-2"]
+    ] == ["alert-2"]
     assert [
         alert.alert_id
         for alert in list_alerts_filtered(db_session, limit=1, offset=1)

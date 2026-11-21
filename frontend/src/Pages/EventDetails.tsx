@@ -4,7 +4,10 @@ import { ArrowLeft, Camera as CameraIcon, Route } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 
 import {
+  EventSnapshotNotFoundError,
   fetchEvent,
+  fetchEventSnapshot,
+  revokeObjectUrl,
   type EventRecord,
   type TrajectoryPoint,
 } from '../Services/api';
@@ -86,6 +89,9 @@ export default function EventDetails() {
   const [event, setEvent] = useState<EventRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
+  const [snapshotLoading, setSnapshotLoading] = useState(false);
+  const [snapshotError, setSnapshotError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!eventId) {
@@ -96,6 +102,7 @@ export default function EventDetails() {
 
     setLoading(true);
     setError(null);
+    setEvent(null);
 
     void fetchEvent(eventId)
       .then((record) => {
@@ -123,6 +130,69 @@ export default function EventDetails() {
       cancelled = true;
     };
   }, [eventId]);
+
+  // Local snapshot paths are not directly renderable. Request them through the
+  // authenticated endpoint instead, and release the resulting object URL.
+  const directSnapshotUrl =
+    event && canDisplaySnapshot(event.snapshot_path)
+      ? event.snapshot_path
+      : null;
+  const shouldFetchSnapshot = Boolean(
+    event && event.snapshot_path && !directSnapshotUrl,
+  );
+
+  useEffect(() => {
+    let createdUrl: string | null = null;
+    let cancelled = false;
+
+    setSnapshotUrl(null);
+    setSnapshotError(null);
+
+    if (!shouldFetchSnapshot || !eventId) {
+      setSnapshotLoading(false);
+      return;
+    }
+
+    setSnapshotLoading(true);
+
+    void fetchEventSnapshot(eventId)
+      .then((url) => {
+        createdUrl = url;
+
+        if (cancelled) {
+          revokeObjectUrl(url);
+          return;
+        }
+
+        setSnapshotUrl(url);
+      })
+      .catch((loadError: unknown) => {
+        if (cancelled) {
+          return;
+        }
+
+        setSnapshotError(
+          loadError instanceof EventSnapshotNotFoundError
+            ? null
+            : loadError instanceof Error
+              ? loadError.message
+              : 'Could not load the snapshot.',
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setSnapshotLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) {
+        revokeObjectUrl(createdUrl);
+        createdUrl = null;
+      }
+    };
+  }, [eventId, shouldFetchSnapshot]);
 
   const trajectory = useMemo(
     () => plotTrajectory(event?.trajectory ?? []),
@@ -170,21 +240,25 @@ export default function EventDetails() {
               title="Snapshot"
               meta={event.snapshot_path ? 'Captured frame' : 'No capture'}
             >
-              {canDisplaySnapshot(event.snapshot_path) ? (
+              {directSnapshotUrl || snapshotUrl ? (
                 <img
                   className="detail-image"
-                  src={event.snapshot_path}
+                  src={directSnapshotUrl ?? snapshotUrl ?? ''}
                   alt={`Snapshot for ${event.event_id}`}
                 />
               ) : (
                 <div className="detail-placeholder">
                   <CameraIcon size={30} />
                   <span>
-                    {event.snapshot_path
-                      ? 'Snapshot file is not available through the API'
-                      : 'No snapshot recorded for this event'}
+                    {snapshotLoading
+                      ? 'Loading snapshot...'
+                      : snapshotError
+                        ? snapshotError
+                        : event.snapshot_path
+                          ? 'Snapshot file is not available through the API'
+                          : 'No snapshot recorded for this event'}
                   </span>
-                  {event.snapshot_path && (
+                  {event.snapshot_path && !snapshotLoading && (
                     <code className="detail-mono">{event.snapshot_path}</code>
                   )}
                 </div>

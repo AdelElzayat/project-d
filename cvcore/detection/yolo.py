@@ -7,6 +7,7 @@ import numpy as np
 from ultralytics import YOLO
 
 from contracts.detection import Detection
+from cvcore.detection.settings import DEFAULT_INFERENCE_SIZE
 
 
 class YOLODetector:
@@ -19,9 +20,12 @@ class YOLODetector:
         confidence: float = 0.25,
         classes: Sequence[int] | None = None,
         device: str | int = "cpu",
+        imgsz: int = DEFAULT_INFERENCE_SIZE,
     ) -> None:
         if not 0.0 <= confidence <= 1.0:
             raise ValueError("confidence must be between 0 and 1.")
+        if isinstance(imgsz, bool) or not isinstance(imgsz, int) or imgsz < 1:
+            raise ValueError("imgsz must be a positive integer.")
 
         selected_classes = None if classes is None else list(classes)
 
@@ -44,13 +48,19 @@ class YOLODetector:
             "conf": confidence,
             "classes": selected_classes,
             "device": device,
-            "imgsz": 640,
+            "imgsz": imgsz,
             "rect": False,
             "iou": 0.7,
             "save": False,
             "show": False,
             "verbose": False,
         }
+
+    @property
+    def inference_size(self) -> int:
+        """Image size passed to YOLO for every inference."""
+
+        return self._settings["imgsz"]
 
     def detect(
         self,

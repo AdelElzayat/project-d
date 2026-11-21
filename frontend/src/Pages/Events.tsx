@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Link } from 'react-router-dom';
 
@@ -17,7 +17,7 @@ import {
 } from '../Services/api';
 import { connectWebSocket, type ServerMessage } from '../Services/websocket';
 
-type FilterState = {
+export type FilterState = {
   event_type: string;
   camera_id: string;
   zone_id: string;
@@ -26,30 +26,90 @@ type FilterState = {
   until: string;
 };
 
+const emptyFilters: FilterState = {
+  event_type: '',
+  camera_id: '',
+  zone_id: '',
+  track_id: '',
+  since: '',
+  until: '',
+};
+
+function parseTrackId(value: string): number | undefined {
+  if (!value.trim()) {
+    return undefined;
+  }
+
+  const parsed = Number.parseInt(value, 10);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
+function parseTimestamp(value: string): number | undefined {
+  if (!value) {
+    return undefined;
+  }
+
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
+/** The same filtering rules are used for live events and API queries. */
+export function matchesEventFilters(
+  event: EventRecord,
+  filters: FilterState,
+): boolean {
+  if (filters.event_type && event.event_type !== filters.event_type) {
+    return false;
+  }
+
+  if (filters.camera_id && event.camera_id !== filters.camera_id) {
+    return false;
+  }
+
+  if (filters.zone_id && event.zone_id !== filters.zone_id) {
+    return false;
+  }
+
+  const trackId = parseTrackId(filters.track_id);
+  if (trackId !== undefined && event.track_id !== trackId) {
+    return false;
+  }
+
+  const eventTime = parseTimestamp(event.timestamp);
+  const since = parseTimestamp(filters.since);
+  if (since !== undefined && (eventTime === undefined || eventTime < since)) {
+    return false;
+  }
+
+  const until = parseTimestamp(filters.until);
+  if (until !== undefined && (eventTime === undefined || eventTime > until)) {
+    return false;
+  }
+
+  return true;
+}
+
 export default function Events() {
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [filters, setFilters] = useState<FilterState>({
-    event_type: '',
-    camera_id: '',
-    zone_id: '',
-    track_id: '',
-    since: '',
-    until: '',
-  });
+  const [draftFilters, setDraftFilters] = useState<FilterState>(emptyFilters);
+  const [appliedFilters, setAppliedFilters] =
+    useState<FilterState>(emptyFilters);
+  const appliedFiltersRef = useRef<FilterState>(emptyFilters);
   const [counters, setCounters] = useState<Record<string, number>>({});
   const [total, setTotal] = useState(0);
 
-  const loadEvents = useCallback(async () => {
+  const loadEvents = useCallback(async (filters: FilterState) => {
     setLoading(true);
     setError(null);
+
     try {
       const data = await fetchEvents({
         event_type: filters.event_type || undefined,
         camera_id: filters.camera_id || undefined,
         zone_id: filters.zone_id || undefined,
-        track_id: filters.track_id ? parseInt(filters.track_id, 10) : undefined,
+        track_id: parseTrackId(filters.track_id),
         since: filters.since || undefined,
         until: filters.until || undefined,
         limit: 100,
@@ -67,10 +127,12 @@ export default function Events() {
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, []);
 
+  // Only the initial mount, Apply, and Reset cause a fetch. Editing a draft
+  // filter must not trigger a request.
   useEffect(() => {
-    loadEvents();
+    void loadEvents(emptyFilters);
   }, [loadEvents]);
 
   useEffect(() => {
@@ -98,6 +160,11 @@ export default function Events() {
             event_metadata: (payload.metadata as Record<string, unknown>) ?? {},
             created_at: message.timestamp,
           };
+
+          if (!matchesEventFilters(liveEvent, appliedFiltersRef.current)) {
+            return;
+          }
+
           setEvents((prev) => [liveEvent, ...prev].slice(0, 100));
           setTotal((prev) => prev + 1);
           setCounters((prev) => {
@@ -113,20 +180,22 @@ export default function Events() {
     };
   }, []);
 
-  const handleFilterChange = (key: keyof FilterState, value: string) => {
-    setFilters((prev) => ({ ...prev, [key]: value }));
-  };
+  function handleFilterChange(key: keyof FilterState, value: string) {
+    setDraftFilters((prev) => ({ ...prev, [key]: value }));
+  }
 
-  const handleReset = () => {
-    setFilters({
-      event_type: '',
-      camera_id: '',
-      zone_id: '',
-      track_id: '',
-      since: '',
-      until: '',
-    });
-  };
+  function applyFilters() {
+    appliedFiltersRef.current = draftFilters;
+    setAppliedFilters(draftFilters);
+    void loadEvents(draftFilters);
+  }
+
+  function handleReset() {
+    appliedFiltersRef.current = emptyFilters;
+    setDraftFilters(emptyFilters);
+    setAppliedFilters(emptyFilters);
+    void loadEvents(emptyFilters);
+  }
 
   const typeList = Array.from(new Set(events.map((e) => e.event_type)));
   const cameraList = Array.from(new Set(events.map((e) => e.camera_id)));
@@ -159,13 +228,20 @@ export default function Events() {
           </div>
         </Card>
 
-        <Card title="Filters">
+        <Card
+          title="Filters"
+          meta={
+            Object.values(appliedFilters).some(Boolean)
+              ? 'Filters applied'
+              : undefined
+          }
+        >
           <div className="filter-grid">
             <Field label="Event Type" htmlFor="events-type">
               <select
                 id="events-type"
                 className="select"
-                value={filters.event_type}
+                value={draftFilters.event_type}
                 onChange={(e) => handleFilterChange('event_type', e.target.value)}
               >
                 <option value="">All</option>
@@ -181,7 +257,7 @@ export default function Events() {
               <select
                 id="events-camera"
                 className="select"
-                value={filters.camera_id}
+                value={draftFilters.camera_id}
                 onChange={(e) => handleFilterChange('camera_id', e.target.value)}
               >
                 <option value="">All</option>
@@ -197,7 +273,7 @@ export default function Events() {
               <input
                 id="events-zone"
                 className="input"
-                value={filters.zone_id}
+                value={draftFilters.zone_id}
                 onChange={(e) => handleFilterChange('zone_id', e.target.value)}
                 placeholder="All zones"
               />
@@ -207,7 +283,7 @@ export default function Events() {
               <input
                 id="events-track"
                 className="input"
-                value={filters.track_id}
+                value={draftFilters.track_id}
                 onChange={(e) => handleFilterChange('track_id', e.target.value)}
                 placeholder="All tracks"
               />
@@ -218,7 +294,7 @@ export default function Events() {
                 id="events-since"
                 className="input"
                 type="datetime-local"
-                value={filters.since}
+                value={draftFilters.since}
                 onChange={(e) => handleFilterChange('since', e.target.value)}
               />
             </Field>
@@ -228,7 +304,7 @@ export default function Events() {
                 id="events-until"
                 className="input"
                 type="datetime-local"
-                value={filters.until}
+                value={draftFilters.until}
                 onChange={(e) => handleFilterChange('until', e.target.value)}
               />
             </Field>
@@ -237,7 +313,7 @@ export default function Events() {
               <button
                 type="button"
                 className="button primary"
-                onClick={loadEvents}
+                onClick={applyFilters}
               >
                 Apply
               </button>

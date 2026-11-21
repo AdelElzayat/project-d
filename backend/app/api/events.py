@@ -1,20 +1,31 @@
+import logging
+import mimetypes
 from datetime import datetime
+from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
+from fastapi.responses import FileResponse
 
 from app.api.auth import Admin, AdminOrViewer, SessionDep
+from app.config import get_settings
 from app.repositories import events as events_repo
 from app.repositories.snapshot_paths import list_snapshot_paths_for_events
 from app.services.event_broadcaster import manager
 from app.services.events import event_message, event_response, persist_event
 from contracts.zone_events import Event as ContractEvent
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/events", tags=["events"])
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def ingest_event(event: ContractEvent, db: SessionDep, current_user: Admin):
-    persisted = persist_event(db, event)
+    metadata = event.payload.metadata
+    snapshot_path = metadata.get("snapshot_path") if isinstance(metadata, dict) else None
+    if not isinstance(snapshot_path, str) or not snapshot_path:
+        snapshot_path = None
+    persisted = persist_event(db, event, snapshot_path=snapshot_path)
     await manager.broadcast(event_message(persisted))
     snapshots = list_snapshot_paths_for_events(db, [persisted.event_id])
     return event_response(persisted, snapshots.get(persisted.event_id))
@@ -30,8 +41,8 @@ def list_events(
     track_id: int | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    limit: int = Query(100, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
 ):
     rows = events_repo.list_events_filtered(
         db,
@@ -63,8 +74,8 @@ def list_event_trajectory_history(
     track_id: int | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    limit: int = Query(100, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
 ):
     rows = events_repo.list_event_trajectories(
         db,
@@ -112,3 +123,40 @@ def get_event_trajectory(event_id: str, db: SessionDep, current_user: AdminOrVie
         "track_id": row.track_id,
         "trajectory": row.trajectory or [],
     }
+
+
+@router.get("/{event_id}/snapshot")
+def get_event_snapshot(event_id: str, db: SessionDep, current_user: AdminOrViewer):
+    """Serve a stored event snapshot from the configured snapshot root.
+
+    Snapshot rows contain worker-generated paths. Only files that resolve inside
+    SNAPSHOT_ROOT are served, which prevents path traversal from a crafted event.
+    """
+    root_value = get_settings().snapshot_root
+    if not root_value:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Snapshot storage is not configured",
+        )
+    snapshots = list_snapshot_paths_for_events(db, [event_id])
+    stored = snapshots.get(event_id)
+    if not stored:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Snapshot not found")
+
+    root = Path(root_value).resolve()
+    stored_path = Path(stored)
+    candidates = [stored_path] if stored_path.is_absolute() else [
+        root / stored_path,
+        Path.cwd() / stored_path,
+    ]
+    for candidate in candidates:
+        resolved = candidate.resolve()
+        try:
+            resolved.relative_to(root)
+        except ValueError:
+            logger.warning("Snapshot path outside snapshot root rejected: %s", stored)
+            continue
+        if resolved.is_file():
+            media_type = mimetypes.guess_type(resolved.name)[0] or "application/octet-stream"
+            return FileResponse(resolved, media_type=media_type, filename=resolved.name)
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Snapshot not found")

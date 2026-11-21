@@ -1,5 +1,7 @@
+import json
 import shutil
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from fastapi import APIRouter, HTTPException, Request, status
@@ -18,6 +20,21 @@ REFERENCE_IMAGE_DIR = (
 )
 ALLOWED_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 ALLOWED_STATUSES = {"online", "offline"}
+
+# Options forwarded to the native CV worker when a camera is started.
+WORKER_OPTION_KEYS = {
+    "model", "device", "confidence", "classes", "frame_skip", "resolution",
+    "model_size", "inference_size", "frame_queue_size", "jpeg_quality",
+    "track_thresh", "low_thresh", "match_thresh", "max_time_lost",
+    "mjpeg_public_host", "snapshot_dir", "backend_url", "snapshots",
+    "speed_calibration", "crop", "max_frames", "redis_url",
+}
+_NONNEGATIVE_INT_OPTIONS = {
+    "frame_skip", "frame_queue_size", "jpeg_quality", "max_frames",
+    "max_time_lost", "inference_size",
+}
+_FLOAT_OPTIONS = {"confidence", "track_thresh", "low_thresh", "match_thresh"}
+_BOOL_OPTIONS = {"snapshots"}
 
 
 def _mask_stream_url(stream_url: str | None) -> str | None:
@@ -44,6 +61,7 @@ def _camera_out(camera: Camera) -> dict:
         "location": camera.location,
         "stream_url": _mask_stream_url(camera.stream_url),
         "reference_image": camera.reference_image,
+        "worker_options": camera.worker_options or {},
         "status": camera.status,
         "created_at": camera.created_at.isoformat() if camera.created_at else None,
         "updated_at": camera.updated_at.isoformat() if camera.updated_at else None,
@@ -55,6 +73,69 @@ def _form_field(form, name: str) -> str | None:
     if value is None or value == "":
         return None
     return str(value)
+
+
+def _form_worker_options(form) -> dict[str, Any] | None:
+    """Parse and validate the optional worker_options JSON form field."""
+    raw = _form_field(form, "worker_options")
+    if raw is None:
+        return None
+    try:
+        options = json.loads(raw)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="worker_options must be a JSON object",
+        ) from exc
+    if not isinstance(options, dict):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="worker_options must be a JSON object",
+        )
+    if len(options) > len(WORKER_OPTION_KEYS):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="worker_options contains too many entries",
+        )
+    for key, value in options.items():
+        if key not in WORKER_OPTION_KEYS:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Unsupported worker option: {key}",
+            )
+        if key in _NONNEGATIVE_INT_OPTIONS and (
+            not isinstance(value, int) or isinstance(value, bool) or value < 0
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"{key} must be a nonnegative integer",
+            )
+        if key in _FLOAT_OPTIONS and (
+            not isinstance(value, (int, float)) or isinstance(value, bool)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"{key} must be a number",
+            )
+        if key in _BOOL_OPTIONS and not isinstance(value, bool):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"{key} must be a boolean",
+            )
+        if key in {"classes"} and not isinstance(value, (str, list)):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="classes must be a string or a list",
+            )
+        if (
+            key not in _NONNEGATIVE_INT_OPTIONS | _FLOAT_OPTIONS | _BOOL_OPTIONS | {"classes"}
+            and not isinstance(value, str)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"{key} must be a string",
+            )
+    return options
 
 
 def _form_status(form) -> str | None:
@@ -114,6 +195,7 @@ async def create_camera(request: Request, db: SessionDep, current_user: Admin):
     stream_url = _form_field(form, "stream_url")
     credentials = _form_field(form, "credentials")
     camera_status = _form_status(form)
+    worker_options = _form_worker_options(form)
     reference_image = form.get("reference_image")
     suffix = (
         _reference_suffix(reference_image)
@@ -128,6 +210,8 @@ async def create_camera(request: Request, db: SessionDep, current_user: Admin):
         "stream_url": stream_url,
         "credentials_enc": encrypt_credential(credentials) if credentials else None,
     }
+    if worker_options is not None:
+        camera_data["worker_options"] = worker_options
     if camera_status is not None:
         camera_data["status"] = camera_status
     camera = camera_repo.create_camera(db, camera_data)
@@ -157,12 +241,15 @@ async def update_camera(request: Request, camera_id: str, db: SessionDep, curren
     stream_url = _form_field(form, "stream_url")
     credentials = _form_field(form, "credentials")
     camera_status = _form_status(form)
+    worker_options = _form_worker_options(form)
     reference_image = form.get("reference_image")
     suffix = (
         _reference_suffix(reference_image)
         if isinstance(reference_image, UploadFile)
         else None
     )
+    if worker_options is not None:
+        camera.worker_options = worker_options
     if name is not None:
         camera.name = name
     if location is not None:

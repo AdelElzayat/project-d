@@ -28,7 +28,7 @@ def _apply_event_filters(
     if since is not None:
         query = query.where(Event.timestamp >= since)
     if until is not None:
-        query = query.where(Event.timestamp <= until)
+        query = query.where(Event.timestamp < until)
     return query
 
 

@@ -1,3 +1,5 @@
+import os
+
 from argon2 import PasswordHasher
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,7 +18,16 @@ DEFAULT_ROLES = (
 )
 
 
+INSECURE_ADMIN_PASSWORDS = {"admin1234", "REPLACE_WITH_A_STRONG_ADMIN_PASSWORD"}
+
+
 def seed() -> None:
+    admin_password = os.getenv("SEED_ADMIN_PASSWORD", "admin1234")
+    if (
+        os.getenv("ENVIRONMENT") == "production"
+        and admin_password in INSECURE_ADMIN_PASSWORDS
+    ):
+        raise RuntimeError("SEED_ADMIN_PASSWORD must be overridden in production")
     engine = get_engine()
     with Session(engine) as session:
         for name, description in DEFAULT_ROLES:
@@ -28,7 +39,7 @@ def seed() -> None:
             admin = User(
                 username="admin",
                 email="admin@example.com",
-                password_hash=PasswordHasher().hash("admin1234"),
+                password_hash=PasswordHasher().hash(admin_password),
                 role="admin",
             )
             session.add(admin)

@@ -1,6 +1,8 @@
 import json
 from io import BytesIO
 
+import pytest
+
 from contracts.zone_events import RuleType
 from cv_worker import camera_config
 from cv_worker.camera_config import load_camera_config
@@ -15,6 +17,63 @@ def fake_responses(responses):
         raise AssertionError(f"Unexpected URL: {request.full_url}")
 
     return fake_urlopen
+
+
+def base_responses(**camera_fields):
+    return {
+        "/auth/login": {"access_token": "token-1"},
+        "/cameras/cam-01": {
+            "camera_id": "cam-01",
+            "stream_url": "rtsp://example.test/stream",
+            **camera_fields,
+        },
+        "/zones": {"zones": []},
+        "/lines": {"lines": []},
+        "/rules?camera_id=cam-01": [],
+    }
+
+
+def test_load_camera_config_reads_worker_options(monkeypatch):
+    responses = base_responses(
+        worker_options={
+            "speed_calibration": "config/speed_calibration.json",
+            "frame_skip": "2",
+            "snapshots": "true",
+            "inference_size": 320,
+            "resolution": [640, 480],
+            "crop": "1,2,3,4",
+            "classes": [0, 2],
+            "unknown": "ignored",
+            "frame_queue_size": "not-a-number",
+        }
+    )
+    monkeypatch.setattr(camera_config, "urlopen", fake_responses(responses))
+
+    config = load_camera_config("http://backend.test", "cam-01", "operator", "secret")
+
+    assert config.worker_options == {
+        "speed_calibration": "config/speed_calibration.json",
+        "frame_skip": 2,
+        "snapshots": True,
+        "inference_size": 320,
+        "resolution": (640, 480),
+        "crop": (1, 2, 3, 4),
+        "classes": (0, 2),
+    }
+
+
+@pytest.mark.parametrize("value", (None, "bad", 12, []))
+def test_load_camera_config_tolerates_missing_or_malformed_worker_options(
+    monkeypatch, value
+):
+    responses = base_responses()
+    if value is not None:
+        responses["/cameras/cam-01"]["worker_options"] = value
+    monkeypatch.setattr(camera_config, "urlopen", fake_responses(responses))
+
+    config = load_camera_config("http://backend.test", "cam-01", "operator", "secret")
+
+    assert config.worker_options == {}
 
 
 def test_load_camera_config_prefers_configured_rules(monkeypatch):

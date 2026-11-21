@@ -1,11 +1,12 @@
 from datetime import datetime
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.api.auth import Admin, AdminOrViewer, SessionDep
 from app.db.models.minute_aggregate import MinuteAggregate
+from app.services.aggregation import _upsert_statement
 
 router = APIRouter(prefix="/aggregates", tags=["aggregates"])
 
@@ -33,22 +34,17 @@ def _aggregate_out(aggregate: MinuteAggregate) -> dict:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def ingest_aggregate(aggregate: AggregateIngest, db: SessionDep, current_user: Admin):
-    existing = db.scalar(
+    values = aggregate.model_dump()
+    db.execute(_upsert_statement(db, values))
+    db.commit()
+    row = db.scalar(
         select(MinuteAggregate).where(
-            MinuteAggregate.camera_id == aggregate.camera_id,
-            MinuteAggregate.metric_name == aggregate.metric_name,
-            MinuteAggregate.bucket_start == aggregate.bucket_start,
-            MinuteAggregate.granularity == aggregate.granularity,
+            MinuteAggregate.camera_id == values["camera_id"],
+            MinuteAggregate.metric_name == values["metric_name"],
+            MinuteAggregate.bucket_start == values["bucket_start"],
+            MinuteAggregate.granularity == values["granularity"],
         )
     )
-    if existing is None:
-        row = MinuteAggregate(**aggregate.model_dump())
-        db.add(row)
-    else:
-        existing.value = aggregate.value
-        row = existing
-    db.commit()
-    db.refresh(row)
     return _aggregate_out(row)
 
 
@@ -61,8 +57,8 @@ def list_aggregates(
     granularity: str | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    limit: int = Query(100, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
 ):
     query = select(MinuteAggregate)
     if camera_id:

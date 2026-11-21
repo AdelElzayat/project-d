@@ -1,4 +1,6 @@
-import type { Camera } from "../types";
+import type { Camera, WorkerStartOptions } from "../types";
+
+export type { CameraRecord, WorkerStartOptions } from "../types";
 
 const TOKEN_KEY = "visionops-auth-token";
 const REFRESH_TOKEN_KEY = "visionops-auth-refresh-token";
@@ -328,6 +330,42 @@ export async function fetchEvent(eventId: string): Promise<EventRecord> {
   return (await response.json()) as EventRecord;
 }
 
+/** Raised when the event exists but has no snapshot available from the API. */
+export class EventSnapshotNotFoundError extends Error {
+  constructor() {
+    super('Snapshot not found');
+    this.name = 'EventSnapshotNotFoundError';
+  }
+}
+
+/**
+ * Fetch an event snapshot through the authenticated API. An <img> tag cannot
+ * send the Authorization header, so hand callers a blob URL instead of the
+ * raw bytes. Callers must release the URL with `revokeObjectUrl`.
+ */
+export async function fetchEventSnapshot(eventId: string): Promise<string> {
+  const response = await authorizedFetch(
+    `/events/${encodeURIComponent(eventId)}/snapshot`,
+  );
+
+  if (response.status === 404) {
+    throw new EventSnapshotNotFoundError();
+  }
+
+  if (!response.ok) {
+    throw new Error(await errorMessage(response));
+  }
+
+  return URL.createObjectURL(await response.blob());
+}
+
+/** Release an object URL previously returned by fetchEventSnapshot. */
+export function revokeObjectUrl(url: string | null | undefined): void {
+  if (url?.startsWith('blob:')) {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export type TrajectoryHistoryRecord = {
   event_id: string;
   camera_id: string;
@@ -486,10 +524,21 @@ export async function acknowledgeAlert(
 export async function startCamera(
   cameraId: string,
   source?: string,
+  options?: WorkerStartOptions,
 ): Promise<void> {
+  const body: { source?: string; options?: WorkerStartOptions } = {};
+
+  if (source) {
+    body.source = source;
+  }
+
+  if (options) {
+    body.options = options;
+  }
+
   await postJson(
     `/cameras/${encodeURIComponent(cameraId)}/start`,
-    source ? { source } : {},
+    body,
   );
 }
 

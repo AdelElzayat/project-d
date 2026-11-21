@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.auth import Admin, AdminOrViewer, SessionDep
 from app.repositories import alerts as alerts_repo
@@ -28,8 +28,8 @@ def list_active_alerts(
     severity: str | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    limit: int = Query(100, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
 ):
     rows = alerts_repo.list_alerts_filtered(
         db,
@@ -56,8 +56,8 @@ def list_alert_history(
     severity: str | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    limit: int = Query(100, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
 ):
     rows = alerts_repo.list_alerts_filtered(
         db,

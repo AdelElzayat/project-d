@@ -1,9 +1,12 @@
 from datetime import datetime, timezone
+from hashlib import sha256
 
 from contracts.analytics import AnalyticsResult
 from contracts.zone_events import EventType
 
 VEHICLE_CLASSES = (1, 2, 3, 5, 7)
+METRIC_NAME_MAX_LENGTH = 64
+_HASH_LENGTH = 8
 
 
 def _minute_bucket() -> datetime:
@@ -11,7 +14,13 @@ def _minute_bucket() -> datetime:
 
 
 def _metric_name(value: str) -> str:
-    return value[:64]
+    """Keep short names intact; append a stable hash when truncation is needed."""
+
+    if len(value) <= METRIC_NAME_MAX_LENGTH:
+        return value
+    digest = sha256(value.encode("utf-8")).hexdigest()[:_HASH_LENGTH]
+    prefix_length = METRIC_NAME_MAX_LENGTH - _HASH_LENGTH - 1
+    return f"{value[:prefix_length]}~{digest}"
 
 
 def _summarize(name: str, samples: list[int]) -> int:

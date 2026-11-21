@@ -5,12 +5,35 @@ from math import isfinite
 from pathlib import Path
 from threading import Condition, Event, Thread
 from time import monotonic
-from typing import Self
+from typing import Any, Self
 
 import cv2
 import numpy as np
 
 SOURCE_RETRY_SECONDS = 2.0
+
+
+def _seek_to_frame(capture: Any, position: int) -> bool:
+    """Try to move a file capture to ``position``; report whether it worked.
+
+    Live streams and backends without reliable seeking simply return False so
+    the caller can fall back to decoding and discarding skipped frames.
+    """
+
+    setter = getattr(capture, "set", None)
+    if not callable(setter):
+        return False
+    try:
+        if not setter(cv2.CAP_PROP_POS_FRAMES, float(position)):
+            return False
+        getter = getattr(capture, "get", None)
+        if callable(getter):
+            actual = getter(cv2.CAP_PROP_POS_FRAMES)
+            if not isfinite(actual) or abs(actual - position) > 1:
+                return False
+        return True
+    except (cv2.error, OSError, TypeError, ValueError):
+        return False
 
 
 @dataclass(frozen=True)
@@ -117,14 +140,30 @@ class FrameCapture:
                         source_fps = capture.get(cv2.CAP_PROP_FPS)
                         if not isfinite(source_fps) or source_fps <= 0:
                             source_fps = 30.0
-                        fps = source_fps / (self._frame_skip + 1)
+                        stride = self._frame_skip + 1
+                        fps = source_fps / stride
+                        frame_interval = stride / source_fps
+                        seek_enabled = self._file is not None and self._frame_skip > 0
                         frame_index = 0
+                        timestamp_offset = timestamp
                         next_read = monotonic()
 
                         while not self._stop.is_set():
                             if self._file is not None and not self._file.is_file():
                                 interrupted = True
                                 break
+
+                            keep_frame = frame_index % stride == 0
+                            if not keep_frame and seek_enabled:
+                                target = frame_index + (stride - frame_index % stride)
+                                if _seek_to_frame(capture, target):
+                                    frame_index = target
+                                    keep_frame = True
+                                else:
+                                    # Live sources never seek; file backends may
+                                    # refuse. Decode-and-discard stays correct.
+                                    seek_enabled = False
+
                             success, image = capture.read()
                             if not success:
                                 interrupted = self._file is None
@@ -134,13 +173,9 @@ class FrameCapture:
                             read_frame = True
                             self._set_connected(True)
                             timestamp = (
-                                timestamp + 1 / source_fps
+                                timestamp_offset + (frame_index + 1) / source_fps
                                 if self._file is not None
                                 else captured_at - started
-                            )
-                            keep_frame = (
-                                self._frame_skip == 0
-                                or frame_index % (self._frame_skip + 1) == 0
                             )
                             frame_index += 1
                             if keep_frame:
@@ -148,7 +183,7 @@ class FrameCapture:
                                     CapturedFrame(image, fps, pass_id, timestamp, captured_at)
                                 )
                             if self._file is not None:
-                                next_read = max(next_read + 1 / source_fps, captured_at)
+                                next_read = max(next_read + frame_interval, captured_at)
                                 self._stop.wait(max(0.0, next_read - monotonic()))
                 except cv2.error:
                     interrupted = True
