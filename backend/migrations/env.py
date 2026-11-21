@@ -8,6 +8,8 @@ __import__("app.db.models")
 
 config = context.config
 
+OFFLINE_FALLBACK_URL = "postgresql+psycopg://postgres:postgres@localhost:5432/project_d"
+
 settings = get_settings()
 if settings.database_url:
     config.set_main_option("sqlalchemy.url", settings.database_url)
@@ -16,7 +18,7 @@ target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
-    url = config.get_main_option("sqlalchemy.url")
+    url = config.get_main_option("sqlalchemy.url") or OFFLINE_FALLBACK_URL
     context.configure(
         url=url,
         target_metadata=target_metadata,
